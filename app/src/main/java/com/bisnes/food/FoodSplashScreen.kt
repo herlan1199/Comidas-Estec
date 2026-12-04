@@ -18,7 +18,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -59,7 +58,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -104,7 +102,7 @@ fun FoodSplashScreen(onFinished: () -> Unit) {
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
             ) {
                 AnimatedContent(
                     modifier = Modifier.fillMaxSize(),
@@ -320,12 +318,12 @@ private fun CalcKey(label: String, pressed: Boolean, modifier: Modifier = Modifi
 /* ------------------------------------------------------------------ */
 
 // Medidas de diseño (dp). Todo el conjunto se escala si la pantalla es pequeña.
-private val PrinterWidth = 260.dp
+private val PrinterWidth = 396.dp
 private val PrinterHeight = 110.dp
 private val SlotBottom = 96.dp      // borde inferior de la ranura dentro de la impresora
 private val PrinterLift = 38.dp     // cuánto sube la impresora mientras imprime
-private val PaperWidth = 240.dp
-private val PaperHeight = 190.dp
+private val PaperWidth = 380.dp
+private val PaperHeight = 156.dp
 private val TitleHeight = 30.dp
 private val TitleGap = 18.dp
 private val SceneHeight = SlotBottom + PaperHeight
@@ -425,7 +423,7 @@ private fun PrinterPhase(onDone: () -> Unit) {
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 14.dp)
-                            .width(216.dp)
+                            .width(352.dp)
                             .height(8.dp)
                             .clip(RoundedCornerShape(4.dp))
                             .background(Color(0xFF101010))
@@ -453,25 +451,16 @@ private fun PrinterPhase(onDone: () -> Unit) {
                             .fillMaxSize()
                             .graphicsLayer { translationY = -(1f - progress.value) * size.height }
                     )
-                    // Sombra suave bajo la ranura
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .background(
-                                Brush.verticalGradient(listOf(Color(0x44000000), Color.Transparent))
-                            )
-                    )
                 }
             }
         }
     }
 }
 
-private val PaperColor = Color(0xFFFFFDF6)
-private val InkColor = Color(0xFF212121)
-private val GridColor = Color(0xFF455A64)
+// Comprobante en blanco y negro puro.
+private val PaperColor = Color.White
+private val InkColor = Color.Black
+private val GridColor = Color.Black
 
 /** Borde inferior dentado, como un papel rasgado. */
 private val TornEdgeShape = GenericShape { size, _ ->
@@ -490,16 +479,19 @@ private val TornEdgeShape = GenericShape { size, _ ->
 }
 
 private val receiptRows = listOf(
-    listOf("Comedor", "Arroz", "Frijol", "Cerdo"),
-    listOf("Comensal", "Blanco", "Negro", "Asado"),
-    listOf("#1 · 200", "46 kg", "40 kg", "200"),
-    listOf("#2 · 100", "23 kg", "20 kg", "100"),
-    listOf("#4 · 50", "11.50 kg", "10 kg", "50")
+    listOf("Comedores", "Arroz Blanco", "Frijol Negro", "Cerdo Asado", "Calabaza Hervida"),
+    listOf("C#1 200", "46kg", "40kg", "200", "200"),
+    listOf("C#2 100", "23kg", "20kg", "100", "100"),
+    listOf("C#4 54", "11.500kg", "10kg", "50", "50"),
+    listOf("Fertilizantes 17", "2.300kg", "2.00kg", "10", "10")
 )
 
-// Anchos relativos de columna: suficientes para "11.50 kg" y "#1 · 200" en 10 dp monoespaciado.
-private val receiptWeights = listOf(1.3f, 1.3f, 1.0f, 0.9f)
-private val ReceiptRowHeight = 24.dp
+// Anchos relativos de columna = caracteres del texto más largo de cada una + margen.
+// Todo va en UNA línea: "Fertilizantes 17" (16), "Arroz Blanco" (12), "Frijol Negro" (12),
+// "Cerdo Asado" (11) y "Calabaza Hervida" (16), en 8 dp monoespaciado.
+private val receiptWeights = listOf(17.3f, 13.3f, 13.3f, 12.3f, 17.3f)
+private val HeaderRowHeight = 24.dp
+private val BodyRowHeight = 24.dp
 
 @Composable
 private fun Receipt(modifier: Modifier = Modifier) {
@@ -507,7 +499,7 @@ private fun Receipt(modifier: Modifier = Modifier) {
         modifier = modifier
             .clip(TornEdgeShape)
             .background(PaperColor)
-            .padding(horizontal = 10.dp)
+            .padding(horizontal = 6.dp)
     ) {
         Spacer(Modifier.height(14.dp))
 
@@ -520,39 +512,15 @@ private fun Receipt(modifier: Modifier = Modifier) {
             receiptRows.forEachIndexed { r, cells ->
                 ReceiptTableRow(
                     cells = cells,
-                    isHeader = r < 2,
-                    background = when (r) {
-                        0 -> Color(0xFFE6E0CE)
-                        1 -> Color(0xFFF1ECDC)
-                        else -> Color.Transparent
-                    },
+                    isHeader = r == 0,
+                    rowHeight = if (r == 0) HeaderRowHeight else BodyRowHeight,
+                    background = Color.Transparent,
                     bottomLine = when (r) {
                         receiptRows.lastIndex -> 0.dp
-                        1 -> 1.5.dp
+                        0 -> 1.5.dp
                         else -> 1.dp
                     }
                 )
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // Código de barras decorativo (sin texto)
-        Canvas(
-            Modifier
-                .fillMaxWidth()
-                .height(26.dp)
-        ) {
-            val pattern = listOf(3f, 2f, 1f, 3f, 1f, 2f, 2f, 1f, 3f, 2f)
-            var x = 0f
-            var i = 0
-            while (x < size.width) {
-                val w = pattern[i % pattern.size] * 2.4f
-                if (i % 2 == 0) {
-                    drawRect(Color(0xFF222222), Offset(x, 0f), Size(minOf(w, size.width - x), size.height))
-                }
-                x += w
-                i++
             }
         }
     }
@@ -562,13 +530,14 @@ private fun Receipt(modifier: Modifier = Modifier) {
 private fun ReceiptTableRow(
     cells: List<String>,
     isHeader: Boolean,
+    rowHeight: Dp,
     background: Color,
     bottomLine: Dp
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(ReceiptRowHeight)
+            .height(rowHeight)
             .background(background)
             .drawBehind {
                 val sw = bottomLine.toPx()
@@ -607,7 +576,7 @@ private fun ReceiptTableRow(
                     softWrap = false,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = if (isHeader) FontWeight.Bold else FontWeight.Normal,
-                    fontSize = 10.dp.fixedSp(),
+                    fontSize = 8.dp.fixedSp(),
                     color = InkColor
                 )
             }
