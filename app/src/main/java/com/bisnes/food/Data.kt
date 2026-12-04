@@ -1,9 +1,14 @@
 package com.bisnes.food
 
 import android.content.Context
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
@@ -58,6 +63,12 @@ fun fmtG(d: Double): String = "${fmtNum(d)} g"
 
 fun fmtKg(grams: Double): String = String.format(Locale.US, "%.2f kg", grams / 1000.0)
 
+/** Clave del día actual (aaaa-MM-dd) para saber si el menú guardado es de hoy. */
+fun todayKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+/** Fecha legible del día actual, p. ej. "04/12/2026". */
+fun todayLabel(): String = SimpleDateFormat("dd/MM/yyyy", Locale.US).format(Date())
+
 /* ---------- Almacén con persistencia ---------- */
 
 class AppStore(context: Context) {
@@ -67,37 +78,37 @@ class AppStore(context: Context) {
     val comedores = mutableStateListOf<Comedor>()
     val recipes = mutableStateListOf<Recipe>()
 
+    /** Menú de comida del día: ids de los productos disponibles para los comedores. */
+    val menuIds = mutableStateListOf<String>()
+    var menuDate by mutableStateOf("")
+        private set
+
+    /** Verdadero si falta definir el menú de hoy (primer uso o día nuevo). */
+    fun needsMenu(): Boolean = menuIds.isEmpty() || menuDate != todayKey()
+
     init {
         if (prefs.contains("dishes")) load() else seed()
     }
 
-    /** Datos iniciales. Las cantidades 0.0 deben completarse en la pestaña de productos. */
+    /** Datos iniciales: solo el catálogo de productos. Las cantidades 0.0 deben completarse al armar el menú o en Platos. Los comedores se agregan después de definir el menú del día. */
     private fun seed() {
         fun d(name: String, grams: Double, rice: Boolean = false, unit: Boolean = false): Dish =
             Dish(name = name, grams = grams, isRice = rice,
                 measureType = if (unit) MeasureType.UNIT else MeasureType.WEIGHT).also { dishes.add(it) }
 
-        val arrozBlanco = d("Arroz blanco", 230.0, true)
-        val arrozMoro = d("Arroz moro", 230.0, true)
-        val potajeColorado = d("Potaje colorado", 240.0)
-        val potajeNegro = d("Potaje negro", 200.0)
-        val cerdo = d("Cerdo asado", 0.0, unit = true)
-        val malanga = d("Malanga hervida", 0.0, unit = true)
-        val polloAsado = d("Pollo asado", 0.0, unit = true)
-        val calabaza = d("Calabaza hervida", 0.0)
-        val sopaPollo = d("Sopa de pollo", 0.0)
-        val carneRes = d("Carne de res asada", 0.0, unit = true)
-        val ensalada = d("Ensalada", 0.0)
-        val polloFrito = d("Pollo frito", 0.0, unit = true)
+        d("Arroz blanco", 230.0, true)
+        d("Arroz moro", 230.0, true)
+        d("Potaje colorado", 240.0)
+        d("Potaje negro", 200.0)
+        d("Cerdo asado", 0.0, unit = true)
+        d("Malanga hervida", 0.0, unit = true)
+        d("Pollo asado", 0.0, unit = true)
+        d("Calabaza hervida", 0.0)
+        d("Sopa de pollo", 0.0)
+        d("Carne de res asada", 0.0, unit = true)
+        d("Ensalada", 0.0)
+        d("Pollo frito", 0.0, unit = true)
 
-        comedores.add(Comedor(name = "Comedor 1", comensales = 300,
-            dishIds = listOf(arrozBlanco.id, potajeColorado.id, cerdo.id, malanga.id)))
-        comedores.add(Comedor(name = "Comedor 2", comensales = 109,
-            dishIds = listOf(arrozBlanco.id, potajeNegro.id, polloAsado.id, calabaza.id)))
-        comedores.add(Comedor(name = "Comedor 5", comensales = 54,
-            dishIds = listOf(arrozMoro.id, sopaPollo.id, carneRes.id, ensalada.id)))
-        comedores.add(Comedor(name = "Comedor fertilizantes", comensales = 12,
-            dishIds = listOf(arrozMoro.id, polloFrito.id, ensalada.id)))
         save()
     }
 
@@ -105,6 +116,10 @@ class AppStore(context: Context) {
         dishes.clear()
         comedores.clear()
         recipes.clear()
+        menuIds.clear()
+        val ma = JSONArray(prefs.getString("menuIds", "[]"))
+        for (i in 0 until ma.length()) menuIds.add(ma.getString(i))
+        menuDate = prefs.getString("menuDate", "") ?: ""
         val da = JSONArray(prefs.getString("dishes", "[]"))
         for (i in 0 until da.length()) {
             val o = da.getJSONObject(i)
@@ -168,7 +183,8 @@ class AppStore(context: Context) {
             recipe.ingredients.forEach { ingredients.put(JSONObject().put("dishId", it.dishId).put("amountPerPerson", it.amountPerPerson)) }
             ra.put(JSONObject().put("id", recipe.id).put("name", recipe.name).put("ingredients", ingredients))
         }
-        prefs.edit().putString("dishes", da.toString()).putString("comedores", ca.toString()).putString("recipes", ra.toString()).apply()
+        prefs.edit().putString("dishes", da.toString()).putString("comedores", ca.toString()).putString("recipes", ra.toString())
+            .putString("menuIds", JSONArray(menuIds.toList()).toString()).putString("menuDate", menuDate).apply()
     }
 
     /* ---------- Platos ---------- */
@@ -190,10 +206,27 @@ class AppStore(context: Context) {
 
     fun deleteDish(id: String) {
         dishes.removeAll { it.id == id }
+        menuIds.remove(id)
         for (i in recipes.indices) recipes[i] = recipes[i].copy(ingredients = recipes[i].ingredients.filterNot { it.dishId == id })
         for (i in comedores.indices) {
             val c = comedores[i]
             if (id in c.dishIds) comedores[i] = c.copy(dishIds = c.dishIds - id)
+        }
+        save()
+    }
+
+    /* ---------- Menú del día ---------- */
+
+    /** Guarda el menú de hoy y quita de los comedores los productos que ya no están en el menú. */
+    fun setMenu(ids: List<String>) {
+        val clean = ids.filter { id -> dishes.any { it.id == id } }.distinct()
+        menuIds.clear()
+        menuIds.addAll(clean)
+        menuDate = todayKey()
+        for (i in comedores.indices) {
+            val c = comedores[i]
+            val kept = c.dishIds.filter { it in menuIds }
+            if (kept != c.dishIds) comedores[i] = c.copy(dishIds = kept)
         }
         save()
     }

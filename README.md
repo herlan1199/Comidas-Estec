@@ -53,3 +53,9 @@ La estructura y los archivos de configuración se revisaron estáticamente y el 
 - **Interfaz:** botones, pestañas, tarjetas y acciones principales utilizan una presentación oscura con acento turquesa, bordes redondeados y jerarquía visual más clara.
 
 La impresión depende del servicio de impresión instalado en el dispositivo y de la compatibilidad de la impresora; no se conecta directamente a cualquier impresora Wi‑Fi por una dirección IP.
+
+## Flujo de uso (menú del día)
+1. Tras el SplashScreen se abre la pantalla **Menú del día**: se marcan los productos disponibles hoy (del catálogo o registrando uno nuevo) y se confirma.
+2. En la pantalla principal se agregan los **comedores** con su número de comensales.
+3. Dentro de cada comedor se marca qué lleva **del menú** de hoy (también hay "Todo el menú" y la norma extra de arroz).
+4. Al día siguiente la app vuelve a pedir el menú (con el anterior preseleccionado). El menú se puede editar en cualquier momento desde el menú ⋮ → "Menú del día".

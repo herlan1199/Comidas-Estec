@@ -5,6 +5,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -70,9 +72,13 @@ fun MainScreen(store: AppStore) {
     var results by remember { mutableStateOf<List<ComedorResult>?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
+    var editingMenu by remember { mutableStateOf(false) }
+    // Tras el splash: si no hay menú de hoy, se pide primero el menú del día.
+    val needsMenu = store.needsMenu()
 
-    BackHandler(enabled = showAbout || results != null || selectedSection != 0) {
+    BackHandler(enabled = editingMenu || showAbout || results != null || selectedSection != 0) {
         when {
+            editingMenu -> editingMenu = false
             showAbout -> showAbout = false
             results != null -> results = null
             else -> selectedSection = 0
@@ -80,6 +86,12 @@ fun MainScreen(store: AppStore) {
     }
 
     when {
+        needsMenu || editingMenu -> MenuSetupScreen(
+            store = store,
+            isFirst = needsMenu,
+            onDone = { editingMenu = false },
+            onBack = { editingMenu = false }
+        )
         showAbout -> AboutDeveloperScreen(onBack = { showAbout = false })
         results != null -> ResultsScreen(results!!, onBack = { results = null })
         else -> Scaffold(
@@ -98,6 +110,7 @@ fun MainScreen(store: AppStore) {
                             Icon(Icons.Default.MoreVert, contentDescription = "Abrir menú", tint = Accent)
                         }
                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, modifier = Modifier.background(SurfaceAlt)) {
+                            DropdownMenuItem(text = { Text("📋  Menú del día", color = Color.White) }, onClick = { menuExpanded = false; editingMenu = true })
                             DropdownMenuItem(text = { Text("🍲  Platos", color = Color.White) }, onClick = { selectedSection = 1; menuExpanded = false })
                             DropdownMenuItem(text = { Text("ⓘ  Sobre el desarrollador", color = Color.White) }, onClick = { menuExpanded = false; showAbout = true })
                         }
@@ -106,7 +119,7 @@ fun MainScreen(store: AppStore) {
             }
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
-                if (selectedSection == 0) ComedoresTab(store) { results = store.calculate() }
+                if (selectedSection == 0) ComedoresTab(store, onEditMenu = { editingMenu = true }) { results = store.calculate() }
                 else PlatosTab(store, onBack = { selectedSection = 0 })
             }
         }
@@ -194,7 +207,7 @@ private fun AboutDeveloperScreen(onBack: () -> Unit) {
 /* ------------------------------------------------------------------ */
 
 @Composable
-private fun ComedoresTab(store: AppStore, onCalculate: () -> Unit) {
+private fun ComedoresTab(store: AppStore, onEditMenu: () -> Unit, onCalculate: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Text(
             "Comedores",
@@ -208,7 +221,11 @@ private fun ComedoresTab(store: AppStore, onCalculate: () -> Unit) {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item { MenuSummaryCard(store, onEditMenu) }
             items(store.comedores, key = { it.id }) { c -> ComedorCard(c, store) }
+            if (store.comedores.isEmpty()) {
+                item { Text("Aún no hay comedores. Agrega el primero y marca qué lleva del menú.", color = Muted, fontSize = 14.sp) }
+            }
             item {
                 OutlinedButton(onClick = { store.addComedor() }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
                     colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Accent)) {
@@ -233,11 +250,35 @@ private fun ComedoresTab(store: AppStore, onCalculate: () -> Unit) {
 }
 
 @Composable
+private fun MenuSummaryCard(store: AppStore, onEditMenu: () -> Unit) {
+    val menu = store.menuIds.mapNotNull { store.dish(it) }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = SurfaceAlt),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Menú de hoy", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color.White)
+                    Text(todayLabel(), fontSize = 12.sp, color = Muted)
+                }
+                TextButton(onClick = onEditMenu) { Text("Editar menú", color = Accent, fontWeight = FontWeight.Bold) }
+            }
+            Text(menu.joinToString(" · ") { it.name }, color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+        }
+    }
+}
+
+@Composable
 private fun ComedorCard(c: Comedor, store: AppStore) {
-    var menuOpen by remember { mutableStateOf(false) }
-    var showNewDish by remember { mutableStateOf(false) }
-    val selected = c.dishIds.mapNotNull { store.dish(it) }
-    val available = store.dishes.filter { it.id !in c.dishIds }
+    val menu = store.menuIds.mapNotNull { store.dish(it) }
+    val selected = menu.filter { it.id in c.dishIds }
+
+    fun setSelection(ids: Set<String>) {
+        // Se conserva el orden del menú.
+        store.updateComedor(c.copy(dishIds = menu.filter { it.id in ids }.map { it.id }))
+    }
 
     Card(
         colors = CardDefaults.cardColors(containerColor = SurfaceColor),
@@ -266,24 +307,37 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
                 )
             }
 
-            selected.forEach { d ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Lleva del menú", fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.weight(1f))
+                val all = menu.isNotEmpty() && selected.size == menu.size
+                TextButton(onClick = { setSelection(if (all) emptySet() else menu.map { it.id }.toSet()) }) {
+                    Text(if (all) "Quitar todo" else "Todo el menú", color = Accent, fontSize = 13.sp)
+                }
+            }
+
+            menu.forEach { d ->
+                val checked = d.id in c.dishIds
                 val extra = c.extraRice && d.isRice
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(d.name, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                Row(
+                    Modifier.fillMaxWidth().clickable {
+                        val now = c.dishIds.toSet()
+                        setSelection(if (checked) now - d.id else now + d.id)
+                    },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(checked = checked, onCheckedChange = null)
+                    Spacer(Modifier.width(10.dp))
+                    Text(d.name, Modifier.weight(1f).padding(vertical = 10.dp), fontWeight = FontWeight.Medium)
                     Text(
                         text = if (d.grams == 0.0) "⚠ sin cantidad"
                         else if (d.measureType == MeasureType.WEIGHT) fmtG(if (extra) d.extraGrams else d.grams) else "${fmtNum(d.grams)} ud.",
                         color = if (extra || d.grams == 0.0) Accent else Color.Gray,
                         fontSize = 14.sp
                     )
-                    IconButton(onClick = { store.updateComedor(c.copy(dishIds = c.dishIds - d.id)) }) {
-                        Icon(Icons.Default.Delete, contentDescription = "Quitar producto")
-                    }
                 }
             }
 
-
-            // Norma extra: solo aparece si el comedor tiene algún arroz
+            // Norma extra: solo aparece si el comedor lleva algún arroz
             val rice = selected.firstOrNull { it.isRice }
             if (rice != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -296,28 +350,6 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
             }
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box {
-                    OutlinedButton(onClick = { menuOpen = true }, shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent)) { Text("＋ Producto") }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        available.forEach { d ->
-                            DropdownMenuItem(
-                                text = { Text("${d.name}  ·  ${if (d.measureType == MeasureType.WEIGHT) fmtG(d.grams) else fmtNum(d.grams) + " ud."}") },
-                                onClick = {
-                                    store.updateComedor(c.copy(dishIds = c.dishIds + d.id))
-                                    menuOpen = false
-                                }
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text("📝 Registrar producto nuevo…", fontWeight = FontWeight.Bold) },
-                            onClick = {
-                                menuOpen = false
-                                showNewDish = true
-                            }
-                        )
-                    }
-                }
-
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { store.deleteComedor(c.id) }) {
                     Text("Eliminar", color = Color(0xFFC62828))
@@ -325,18 +357,107 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
             }
         }
     }
+}
 
-    if (showNewDish) {
-        DishDialog(
-            initial = null,
-            onDismiss = { showNewDish = false },
-            onSave = { d ->
-                store.addDish(d)
-                store.updateComedor(c.copy(dishIds = c.dishIds + d.id)) // se agrega solo al comedor
-                showNewDish = false
+/* ------------------------------------------------------------------ */
+/*  MENÚ DEL DÍA                                                       */
+/* ------------------------------------------------------------------ */
+
+@Composable
+private fun MenuSetupScreen(store: AppStore, isFirst: Boolean, onDone: () -> Unit, onBack: () -> Unit) {
+    val selected = remember { mutableStateListOf<String>().apply { addAll(store.menuIds) } }
+    var creating by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Dish?>(null) }
+
+    Column(Modifier.fillMaxSize().background(BgColor)) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 10.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (!isFirst) {
+                BackIconButton(onClick = onBack)
+                Spacer(Modifier.width(8.dp))
+            } else {
+                Spacer(Modifier.width(10.dp))
             }
+            Column {
+                Text("Menú del día", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                Text(todayLabel(), color = Muted, fontSize = 12.sp)
+            }
+        }
+        Text(
+            if (isFirst) "Para empezar, marca los productos del menú de hoy. Después podrás agregar los comedores y elegir qué lleva cada uno."
+            else "Marca los productos disponibles hoy. Si quitas uno, se quitará también de los comedores que lo llevaban.",
+            color = Muted, fontSize = 13.sp, lineHeight = 19.sp,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
         )
+        LazyColumn(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(store.dishes, key = { it.id }) { d ->
+                val checked = d.id in selected
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = SurfaceColor),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().clickable { if (checked) selected.remove(d.id) else selected.add(d.id) }
+                ) {
+                    Row(Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = checked, onCheckedChange = null)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(d.name, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            Text(
+                                when {
+                                    d.grams == 0.0 -> "⚠ Falta cantidad"
+                                    d.measureType == MeasureType.UNIT -> "${fmtNum(d.grams)} unidades por comensal"
+                                    else -> "${fmtG(d.grams)} por comensal"
+                                },
+                                fontSize = 13.sp, color = if (d.grams == 0.0) Accent else Muted
+                            )
+                        }
+                        IconButton(onClick = { editing = d }) {
+                            Icon(Icons.Default.Edit, contentDescription = "Editar cantidad", tint = Accent)
+                        }
+                    }
+                }
+            }
+            item {
+                OutlinedButton(
+                    onClick = { creating = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent)
+                ) { Text("＋ Registrar producto nuevo", fontWeight = FontWeight.Bold) }
+            }
+        }
+        Button(
+            onClick = {
+                store.setMenu(store.dishes.map { it.id }.filter { it in selected })
+                onDone()
+            },
+            enabled = selected.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp).height(54.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF06251D))
+        ) {
+            Text(
+                if (selected.isEmpty()) "Selecciona al menos un producto" else "Confirmar menú (${selected.size})",
+                fontSize = 17.sp, fontWeight = FontWeight.Bold
+            )
+        }
     }
+
+    if (creating) DishDialog(null, onDismiss = { creating = false }) { d ->
+        store.addDish(d)
+        selected.add(d.id)
+        creating = false
+    }
+    editing?.let { d -> DishDialog(d, onDismiss = { editing = null }) {
+        store.updateDish(it)
+        editing = null
+    } }
 }
 
 /* ------------------------------------------------------------------ */
