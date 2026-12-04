@@ -7,3 +7,8 @@ build/
 /captures
 .externalNativeBuild
 .cxx
+
+# Android / Gradle build outputs
+.gradle/
+**/build/
+local.properties
