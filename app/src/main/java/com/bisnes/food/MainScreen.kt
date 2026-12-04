@@ -27,7 +27,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Code
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -127,7 +126,7 @@ private fun AboutDeveloperScreen(onBack: () -> Unit) {
             item {
                 Column(Modifier.fillMaxWidth().background(SurfaceColor, RoundedCornerShape(26.dp)).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(96.dp).background(Color(0xFF173B36), RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Code, contentDescription = null, tint = Accent, modifier = Modifier.width(48.dp).height(48.dp))
+                        Text("</>", color = Accent, fontSize = 30.sp, fontWeight = FontWeight.Black)
                     }
                     Spacer(Modifier.height(16.dp))
                     Text("HERLAN AVILA PEÑA", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
