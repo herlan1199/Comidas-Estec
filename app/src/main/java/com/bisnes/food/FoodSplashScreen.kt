@@ -490,7 +490,7 @@ private val receiptRows = listOf(
 // Todo va en UNA línea: "Fertilizantes 17" (16), "Arroz Blanco" (12), "Frijol Negro" (12),
 // "Cerdo Asado" (11) y "Calabaza Hervida" (16), en 8 dp monoespaciado.
 private val receiptWeights = listOf(17.3f, 13.3f, 13.3f, 12.3f, 17.3f)
-private val HeaderRowHeight = 24.dp
+private val HeaderRowHeight = 34.dp
 private val BodyRowHeight = 24.dp
 
 @Composable
@@ -572,8 +572,9 @@ private fun ReceiptTableRow(
                 Text(
                     text = text,
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    softWrap = false,
+                    maxLines = if (isHeader) 2 else 1,
+                    softWrap = isHeader,
+                    lineHeight = if (isHeader) 10.dp.fixedSp() else TextUnit.Unspecified,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = if (isHeader) FontWeight.Bold else FontWeight.Normal,
                     fontSize = 8.dp.fixedSp(),
