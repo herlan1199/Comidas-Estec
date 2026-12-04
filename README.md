@@ -44,3 +44,12 @@ Conserva este keystore y sus credenciales para todas las actualizaciones publica
 
 ## Nota de validación
 La estructura y los archivos de configuración se revisaron estáticamente y el wrapper oficial se tomó del proyecto de referencia. No se ha certificado una compilación completa ni se han ejecutado pruebas en dispositivo en este entorno. La primera compilación necesita descargar Gradle 8.10.2 y las dependencias si no están en caché.
+
+## Funciones añadidas
+
+- **Catálogo sencillo de productos:** cada producto se registra individualmente y se configura por peso o por unidades. No se incluyen recetas ni platos compuestos por varios ingredientes.
+- **Informes PDF en tabla:** el informe presenta una fila por comedor y una columna por producto, además de comensales y totales generales.
+- **Impresión Wi‑Fi:** desde la pantalla de resultados, el botón **Imprimir** abre el selector nativo de impresión de Android. Si el teléfono y la impresora están en la misma red Wi‑Fi y Android tiene instalado/activado un servicio compatible (por ejemplo, Mopria o el servicio del fabricante), se podrá seleccionar la impresora.
+- **Interfaz:** botones, pestañas, tarjetas y acciones principales utilizan una presentación oscura con acento turquesa, bordes redondeados y jerarquía visual más clara.
+
+La impresión depende del servicio de impresión instalado en el dispositivo y de la compatibilidad de la impresora; no se conecta directamente a cualquier impresora Wi‑Fi por una dirección IP.

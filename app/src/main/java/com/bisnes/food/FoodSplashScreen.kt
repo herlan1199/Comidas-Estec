@@ -276,19 +276,18 @@ private fun PrinterPhase(onDone: () -> Unit) {
             text = if (printing || progress.value == 0f) "Imprimiendo tu pedido…" else "¡Listo! 🍽️",
             fontSize = 18.sp,
             fontWeight = FontWeight.SemiBold,
-            color = Color(0xFFE6F0F2)
+            color = Color(0xFF5D4037)
         )
         Spacer(Modifier.height(20.dp))
 
-        // La impresora permanece fija arriba; solo el papel crece y se revela hacia abajo.
         Box(
-            modifier = Modifier.width(260.dp).height(420.dp),
+            modifier = Modifier.width(260.dp),
             contentAlignment = Alignment.TopCenter
         ) {
+            // Papel saliendo (se dibuja primero, la impresora lo tapa en la ranura)
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .offset(y = 98.dp)
+                    .offset(y = 92.dp - (progress.value * 38f).dp)
                     .width(200.dp)
                     .height(paperHeight * progress.value)
                     .clipToBounds()
@@ -297,16 +296,20 @@ private fun PrinterPhase(onDone: () -> Unit) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(paperHeight)
+                        .wrapContentHeight(align = Alignment.Bottom, unbounded = true)
+                        .height(paperHeight)
                 )
             }
 
+            // Cuerpo de la impresora
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
+                    .offset(y = (-progress.value * 38f).dp)
                     .size(width = 260.dp, height = 110.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .background(Color(0xFF37474F))
             ) {
+                // Pantallita
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -323,14 +326,18 @@ private fun PrinterPhase(onDone: () -> Unit) {
                         fontSize = 12.sp
                     )
                 }
+                // LED
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(20.dp)
                         .size(14.dp)
                         .clip(CircleShape)
-                        .background(if (printing) Color(0xFF66BB6A).copy(alpha = led) else Color(0xFF66BB6A))
+                        .background(
+                            if (printing) Color(0xFF66BB6A).copy(alpha = led) else Color(0xFF66BB6A)
+                        )
                 )
+                // Ranura
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)

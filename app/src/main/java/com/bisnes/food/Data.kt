@@ -19,12 +19,24 @@ data class Dish(
     val measureType: MeasureType = MeasureType.WEIGHT
 )
 
+data class RecipeIngredient(
+    val dishId: String,
+    val amountPerPerson: Double
+)
+
+data class Recipe(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val ingredients: List<RecipeIngredient>
+)
+
 data class Comedor(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "",
     val comensales: Int = 0,
     val dishIds: List<String> = emptyList(),
-    val extraRice: Boolean = false
+    val extraRice: Boolean = false,
+    val recipeIds: List<String> = emptyList()
 )
 
 data class ResultLine(
@@ -53,6 +65,7 @@ class AppStore(context: Context) {
 
     val dishes = mutableStateListOf<Dish>()
     val comedores = mutableStateListOf<Comedor>()
+    val recipes = mutableStateListOf<Recipe>()
 
     init {
         if (prefs.contains("dishes")) load() else seed()
@@ -91,6 +104,7 @@ class AppStore(context: Context) {
     private fun load() {
         dishes.clear()
         comedores.clear()
+        recipes.clear()
         val da = JSONArray(prefs.getString("dishes", "[]"))
         for (i in 0 until da.length()) {
             val o = da.getJSONObject(i)
@@ -115,9 +129,20 @@ class AppStore(context: Context) {
                     name = o.getString("name"),
                     comensales = o.getInt("comensales"),
                     dishIds = List(ids.length()) { ids.getString(it) },
-                    extraRice = o.getBoolean("extraRice")
+                    extraRice = o.optBoolean("extraRice", false),
+                    recipeIds = runCatching { val ra = o.getJSONArray("recipeIds"); List(ra.length()) { ra.getString(it) } }.getOrDefault(emptyList())
                 )
             )
+        }
+        val ra = JSONArray(prefs.getString("recipes", "[]"))
+        for (i in 0 until ra.length()) {
+            val ro = ra.getJSONObject(i)
+            val ia = ro.optJSONArray("ingredients") ?: JSONArray()
+            val ingredients = (0 until ia.length()).map { j ->
+                val io = ia.getJSONObject(j)
+                RecipeIngredient(io.getString("dishId"), io.getDouble("amountPerPerson"))
+            }
+            recipes.add(Recipe(ro.getString("id"), ro.getString("name"), ingredients))
         }
     }
 
@@ -134,9 +159,16 @@ class AppStore(context: Context) {
             ca.put(
                 JSONObject().put("id", c.id).put("name", c.name).put("comensales", c.comensales)
                     .put("dishIds", JSONArray(c.dishIds)).put("extraRice", c.extraRice)
+                    .put("recipeIds", JSONArray(c.recipeIds))
             )
         }
-        prefs.edit().putString("dishes", da.toString()).putString("comedores", ca.toString()).apply()
+        val ra = JSONArray()
+        recipes.forEach { recipe ->
+            val ingredients = JSONArray()
+            recipe.ingredients.forEach { ingredients.put(JSONObject().put("dishId", it.dishId).put("amountPerPerson", it.amountPerPerson)) }
+            ra.put(JSONObject().put("id", recipe.id).put("name", recipe.name).put("ingredients", ingredients))
+        }
+        prefs.edit().putString("dishes", da.toString()).putString("comedores", ca.toString()).putString("recipes", ra.toString()).apply()
     }
 
     /* ---------- Platos ---------- */
@@ -158,6 +190,7 @@ class AppStore(context: Context) {
 
     fun deleteDish(id: String) {
         dishes.removeAll { it.id == id }
+        for (i in recipes.indices) recipes[i] = recipes[i].copy(ingredients = recipes[i].ingredients.filterNot { it.dishId == id })
         for (i in comedores.indices) {
             val c = comedores[i]
             if (id in c.dishIds) comedores[i] = c.copy(dishIds = c.dishIds - id)
@@ -185,15 +218,28 @@ class AppStore(context: Context) {
         save()
     }
 
+    fun recipe(id: String): Recipe? = recipes.firstOrNull { it.id == id }
+    fun addRecipe(recipe: Recipe) { recipes.add(recipe); save() }
+    fun updateRecipe(recipe: Recipe) { val i = recipes.indexOfFirst { it.id == recipe.id }; if (i >= 0) { recipes[i] = recipe; save() } }
+    fun deleteRecipe(id: String) { recipes.removeAll { it.id == id }; for (i in comedores.indices) comedores[i] = comedores[i].copy(recipeIds = comedores[i].recipeIds - id); save() }
+
     /* ---------- Cálculo: comensales × cantidad ---------- */
 
     fun calculate(): List<ComedorResult> = comedores.map { c ->
-        val lines = c.dishIds.mapNotNull { dish(it) }.map { d ->
+        val expanded = mutableListOf<ResultLine>()
+        c.dishIds.mapNotNull { dish(it) }.forEach { d ->
             val extra = c.extraRice && d.isRice
-            val g = if (extra) d.extraGrams else d.grams
-            ResultLine(d.name, g, g * c.comensales, extra, d.measureType)
+            val amount = if (extra) d.extraGrams else d.grams
+            expanded.add(ResultLine(d.name, amount, amount * c.comensales, extra, d.measureType))
         }
-        ComedorResult(c.name.ifBlank { "Comedor" }, c.comensales, lines)
+        val merged = expanded.groupBy { it.dishName to it.measureType }.map { (_, same) ->
+            same.first().copy(
+                gramsPerPerson = same.sumOf { it.gramsPerPerson },
+                totalGrams = same.sumOf { it.totalGrams },
+                extra = same.any { it.extra }
+            )
+        }
+        ComedorResult(c.name.ifBlank { "Comedor" }, c.comensales, merged)
     }
 }
 

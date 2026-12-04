@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -57,7 +55,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.util.UUID
 
 private val BgColor = Color(0xFF0B1118)
 private val SurfaceColor = Color(0xFF151F2B)
@@ -207,13 +204,14 @@ private fun ComedoresTab(store: AppStore, onCalculate: () -> Unit) {
         )
         LazyColumn(
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(store.comedores, key = { it.id }) { c -> ComedorCard(c, store) }
             item {
-                OutlinedButton(onClick = { store.addComedor() }, modifier = Modifier.fillMaxWidth()) {
-                    Text("➕ Agregar comedor")
+                OutlinedButton(onClick = { store.addComedor() }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Accent)) {
+                    Text("＋ Agregar comedor", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -225,7 +223,7 @@ private fun ComedoresTab(store: AppStore, onCalculate: () -> Unit) {
         if (canCalculate) {
             Button(
                 onClick = onCalculate,
-                modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp).height(54.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF06251D))
             ) { Text("Calcular", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
@@ -278,10 +276,11 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
                         fontSize = 14.sp
                     )
                     IconButton(onClick = { store.updateComedor(c.copy(dishIds = c.dishIds - d.id)) }) {
-                        Icon(Icons.Default.Delete, contentDescription = "Quitar plato")
+                        Icon(Icons.Default.Delete, contentDescription = "Quitar producto")
                     }
                 }
             }
+
 
             // Norma extra: solo aparece si el comedor tiene algún arroz
             val rice = selected.firstOrNull { it.isRice }
@@ -297,7 +296,7 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box {
-                    OutlinedButton(onClick = { menuOpen = true }) { Text("➕ Agregar producto") }
+                    OutlinedButton(onClick = { menuOpen = true }, shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent)) { Text("＋ Producto") }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         available.forEach { d ->
                             DropdownMenuItem(
@@ -317,6 +316,7 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
                         )
                     }
                 }
+
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { store.deleteComedor(c.id) }) {
                     Text("Eliminar", color = Color(0xFFC62828))
@@ -350,15 +350,18 @@ private fun PlatosTab(store: AppStore, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             BackIconButton(onClick = onBack)
-            Text("Productos y cantidades", fontSize = 22.sp, color = Color.White, fontWeight = FontWeight.Bold)
+            Column {
+                Text("Platos y productos", fontSize = 22.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Administra productos por peso o unidades", fontSize = 12.sp, color = Muted)
+            }
         }
         LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(store.dishes, key = { it.id }) { d ->
@@ -372,21 +375,17 @@ private fun PlatosTab(store: AppStore, onBack: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(d.name, fontWeight = FontWeight.SemiBold)
+                            Text(d.name, fontWeight = FontWeight.SemiBold, color = Color.White)
                             val info = when {
                                 d.grams == 0.0 -> "⚠ Falta cantidad"
                                 d.measureType == MeasureType.UNIT -> "${fmtNum(d.grams)} unidades por comensal"
                                 d.isRice -> "${fmtG(d.grams)} por comensal · norma extra ${fmtG(d.extraGrams)}"
                                 else -> "${fmtG(d.grams)} por comensal"
                             }
-                            Text(
-                                info,
-                                fontSize = 13.sp,
-                                color = if (d.grams == 0.0) Accent else Color.Gray
-                            )
+                            Text(info, fontSize = 13.sp, color = if (d.grams == 0.0) Accent else Muted)
                         }
                         IconButton(onClick = { editing = d }) {
-                            Icon(Icons.Default.Edit, contentDescription = "Editar")
+                            Icon(Icons.Default.Edit, contentDescription = "Editar", tint = Accent)
                         }
                         IconButton(onClick = { toDelete = d }) {
                             Icon(Icons.Default.Delete, contentDescription = "Eliminar")
@@ -394,35 +393,33 @@ private fun PlatosTab(store: AppStore, onBack: () -> Unit) {
                     }
                 }
             }
+            if (store.dishes.isEmpty()) {
+                item { Text("Todavía no hay productos registrados.", color = Muted, modifier = Modifier.padding(12.dp)) }
+            }
         }
         Button(
             onClick = { creating = true },
-            modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp)
-        ) { Text("➕ Registrar producto", fontSize = 16.sp) }
+            modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF06251D)),
+            shape = RoundedCornerShape(16.dp)
+        ) { Text("＋ Registrar producto", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
     }
 
-    if (creating) {
-        DishDialog(null, onDismiss = { creating = false }) {
-            store.addDish(it)
-            creating = false
-        }
+    if (creating) DishDialog(null, onDismiss = { creating = false }) {
+        store.addDish(it)
+        creating = false
     }
-    editing?.let { d ->
-        DishDialog(d, onDismiss = { editing = null }) {
-            store.updateDish(it)
-            editing = null
-        }
-    }
+    editing?.let { d -> DishDialog(d, onDismiss = { editing = null }) {
+        store.updateDish(it)
+        editing = null
+    } }
     toDelete?.let { d ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
-            title = { Text("Eliminar plato") },
-            text = { Text("¿Eliminar \"${d.name}\"? También se quitará de los comedores que lo usen.") },
+            title = { Text("Eliminar producto") },
+            text = { Text("¿Eliminar ${d.name}?") },
             confirmButton = {
-                TextButton(onClick = {
-                    store.deleteDish(d.id)
-                    toDelete = null
-                }) { Text("Eliminar", color = Color(0xFFC62828)) }
+                TextButton(onClick = { store.deleteDish(d.id); toDelete = null }) { Text("Eliminar") }
             },
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Cancelar") } }
         )
@@ -517,7 +514,12 @@ private fun ResultsScreen(results: List<ComedorResult>, onBack: () -> Unit) {
                 } catch (e: Exception) {
                     Toast.makeText(context, "No se pudo crear el PDF", Toast.LENGTH_LONG).show()
                 }
-            }) { Text("PDF") }
+            }, colors = ButtonDefaults.buttonColors(containerColor = SurfaceAlt, contentColor = Color.White), shape = RoundedCornerShape(12.dp)) { Text("PDF") }
+            Spacer(Modifier.width(6.dp))
+            Button(onClick = {
+                try { PdfExport.print(context, results) }
+                catch (_: Exception) { Toast.makeText(context, "No se pudo abrir el servicio de impresión", Toast.LENGTH_LONG).show() }
+            }, colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF06251D)), shape = RoundedCornerShape(12.dp)) { Text("Imprimir", fontWeight = FontWeight.Bold) }
         }
 
         LazyColumn(
