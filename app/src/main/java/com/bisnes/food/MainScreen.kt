@@ -1,6 +1,7 @@
 package com.bisnes.food
 
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,8 +26,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -33,8 +38,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -56,38 +59,122 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.UUID
 
-private val BgColor = Color(0xFFFFF8EE)
-private val Accent = Color(0xFFE65100)
+private val BgColor = Color(0xFF0B1118)
+private val SurfaceColor = Color(0xFF151F2B)
+private val SurfaceAlt = Color(0xFF1C2937)
+private val Accent = Color(0xFF35D0A0)
+private val Muted = Color(0xFF9BAAB8)
+private const val DEVELOPER_WHATSAPP = "5363832551"
 
 @Composable
 fun MainScreen(store: AppStore) {
-    var tab by remember { mutableIntStateOf(0) }
+    var selectedSection by remember { mutableIntStateOf(0) }
     var results by remember { mutableStateOf<List<ComedorResult>?>(null) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
 
-    val res = results
-    if (res != null) {
-        ResultsScreen(res, onBack = { results = null })
-        return
+    BackHandler(enabled = showAbout || results != null || selectedSection != 0) {
+        when {
+            showAbout -> showAbout = false
+            results != null -> results = null
+            else -> selectedSection = 0
+        }
     }
 
-    Scaffold(
-        containerColor = BgColor,
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = tab == 0, onClick = { tab = 0 },
-                    icon = { Text("🏢") }, label = { Text("Comedores") }
-                )
-                NavigationBarItem(
-                    selected = tab == 1, onClick = { tab = 1 },
-                    icon = { Text("🍲") }, label = { Text("Platos") }
-                )
+    when {
+        showAbout -> AboutDeveloperScreen(onBack = { showAbout = false })
+        results != null -> ResultsScreen(results!!, onBack = { results = null })
+        else -> Scaffold(
+            containerColor = BgColor,
+            topBar = {
+                Row(
+                    Modifier.fillMaxWidth().background(BgColor).padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("COMIDAS ESTEC", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                        Text(if (selectedSection == 0) "Gestión de comedores" else "Catálogo de platos", color = Muted, fontSize = 12.sp)
+                    }
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "Abrir menú", tint = Accent)
+                        }
+                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, modifier = Modifier.background(SurfaceAlt)) {
+                            DropdownMenuItem(text = { Text("🍲  Platos", color = Color.White) }, onClick = { selectedSection = 1; menuExpanded = false })
+                            DropdownMenuItem(text = { Text("ⓘ  Sobre el desarrollador", color = Color.White) }, onClick = { menuExpanded = false; showAbout = true })
+                        }
+                    }
+                }
+            }
+        ) { padding ->
+            Box(Modifier.padding(padding).fillMaxSize()) {
+                if (selectedSection == 0) ComedoresTab(store) { results = store.calculate() }
+                else PlatosTab(store)
             }
         }
-    ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
-            if (tab == 0) ComedoresTab(store) { results = store.calculate() }
-            else PlatosTab(store)
+    }
+}
+
+@Composable
+private fun AboutDeveloperScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxSize().background(BgColor)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("← Volver", color = Accent) }
+            Text("Sobre el desarrollador", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+        LazyColumn(contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            item {
+                Column(Modifier.fillMaxWidth().background(SurfaceColor, RoundedCornerShape(26.dp)).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(96.dp).background(Color(0xFF173B36), RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Code, contentDescription = null, tint = Accent, modifier = Modifier.width(48.dp).height(48.dp))
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Text("HERLAN AVILA PEÑA", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                    Spacer(Modifier.height(5.dp))
+                    Text("El Tizza", color = Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(14.dp))
+                    Text("DESARROLLADOR INDEPENDIENTE", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp,
+                        modifier = Modifier.background(Accent.copy(alpha = .10f), RoundedCornerShape(30.dp)).padding(horizontal = 13.dp, vertical = 7.dp))
+                }
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("¡Hola!", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        "Soy Herlan Avila Peña, conocido como El Tizza. Soy desarrollador independiente de aplicaciones móviles y me apasiona la tecnología, la programación y la creación de soluciones digitales que faciliten la vida de las personas.\n\n" +
+                        "Desarrollo proyectos en mis tiempos libres, combinando creatividad, aprendizaje y dedicación para convertir ideas en aplicaciones útiles y prácticas.\n\n" +
+                        "Comidas Estec nació con el propósito de facilitar la organización de los comedores y el cálculo de las cantidades de alimentos necesarias, haciendo esta tarea más sencilla, rápida y cómoda. Gracias por utilizar mi aplicación y apoyar este proyecto.",
+                        color = Muted, fontSize = 14.sp, lineHeight = 23.sp
+                    )
+                }
+            }
+            item {
+                Button(
+                    onClick = {
+                        try {
+                            val message = Uri.encode("Hola Herlan, estoy utilizando Comidas Estec y quisiera contactar contigo.")
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$DEVELOPER_WHATSAPP?text=$message")))
+                        } catch (_: Exception) {
+                            Toast.makeText(context, "No se pudo abrir WhatsApp. Comprueba que esté instalado.", Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    shape = RoundedCornerShape(17.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366), contentColor = Color(0xFF06251D))
+                ) { Text("Contactar por WhatsApp", fontWeight = FontWeight.ExtraBold) }
+            }
+            item {
+                Column(Modifier.fillMaxWidth().background(SurfaceColor, RoundedCornerShape(18.dp)).padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Aplicación", color = Muted); Text("Comidas Estec", color = Color.White, fontWeight = FontWeight.Bold) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Versión", color = Muted); Text("1.0.0", color = Color.White, fontWeight = FontWeight.Bold) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Año", color = Muted); Text("2026", color = Color.White, fontWeight = FontWeight.Bold) }
+                }
+            }
+            item {
+                Text("«Las mejores ideas comienzan con ganas de crear»", color = Accent, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                Text("Creado con dedicación por Herlan Avila Peña", color = Muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            }
         }
     }
 }
@@ -102,6 +189,7 @@ private fun ComedoresTab(store: AppStore, onCalculate: () -> Unit) {
         Text(
             "Comedores",
             fontSize = 24.sp,
+            color = Color.White,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp)
         )
@@ -132,7 +220,7 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
     val available = store.dishes.filter { it.id !in c.dishIds }
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = SurfaceColor),
         shape = RoundedCornerShape(18.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -243,6 +331,7 @@ private fun PlatosTab(store: AppStore) {
         Text(
             "Productos y cantidades",
             fontSize = 24.sp,
+            color = Color.White,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp)
         )
@@ -253,7 +342,7 @@ private fun PlatosTab(store: AppStore) {
         ) {
             items(store.dishes, key = { it.id }) { d ->
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceColor),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -385,8 +474,6 @@ private fun ResultsScreen(results: List<ComedorResult>, onBack: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(BgColor)
-            .statusBarsPadding()
-            .navigationBarsPadding()
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
@@ -419,7 +506,7 @@ private fun ResultsScreen(results: List<ComedorResult>, onBack: () -> Unit) {
         ) {
             items(results) { r ->
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceColor),
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -449,7 +536,7 @@ private fun ResultsScreen(results: List<ComedorResult>, onBack: () -> Unit) {
             }
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE0B2)),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceAlt),
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {

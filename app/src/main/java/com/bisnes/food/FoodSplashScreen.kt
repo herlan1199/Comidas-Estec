@@ -77,9 +77,10 @@ fun FoodSplashScreen(onFinished: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFFFFF3E0), Color(0xFFFFCC80)))),
+            .background(Brush.verticalGradient(listOf(Color(0xFF0B1118), Color(0xFF142B2B)))),
         contentAlignment = Alignment.Center
     ) {
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         AnimatedContent(
             targetState = phase,
             transitionSpec = {
@@ -90,6 +91,9 @@ fun FoodSplashScreen(onFinished: () -> Unit) {
         ) { p ->
             if (p == 0) CalculatorPhase(onDone = { phase = 1 })
             else PrinterPhase(onDone = onFinished)
+        }
+        Spacer(Modifier.height(34.dp))
+        Text("Creado por Herlan Avila Peña", color = Color(0xFF9BAAB8), fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
