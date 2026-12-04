@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
@@ -108,9 +109,21 @@ fun MainScreen(store: AppStore) {
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
                 if (selectedSection == 0) ComedoresTab(store) { results = store.calculate() }
-                else PlatosTab(store)
+                else PlatosTab(store, onBack = { selectedSection = 0 })
             }
         }
+    }
+}
+
+@Composable
+private fun BackIconButton(onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(44.dp)
+            .background(SurfaceAlt, RoundedCornerShape(14.dp))
+    ) {
+        Icon(Icons.Default.ArrowBack, contentDescription = "Atrás", tint = Accent)
     }
 }
 
@@ -119,7 +132,7 @@ private fun AboutDeveloperScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().background(BgColor)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("← Volver", color = Accent) }
+            BackIconButton(onClick = onBack)
             Text("Sobre el desarrollador", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
         LazyColumn(contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -204,10 +217,19 @@ private fun ComedoresTab(store: AppStore, onCalculate: () -> Unit) {
                 }
             }
         }
-        Button(
-            onClick = onCalculate,
-            modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp)
-        ) { Text("Calcular", fontSize = 18.sp) }
+        val canCalculate = store.comedores.any { comedor ->
+            comedor.comensales > 0 && comedor.dishIds.any { id ->
+                store.dish(id)?.let { it.grams > 0.0 } == true
+            }
+        }
+        if (canCalculate) {
+            Button(
+                onClick = onCalculate,
+                modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF06251D))
+            ) { Text("Calcular", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+        }
     }
 }
 
@@ -321,19 +343,19 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
 /* ------------------------------------------------------------------ */
 
 @Composable
-private fun PlatosTab(store: AppStore) {
+private fun PlatosTab(store: AppStore, onBack: () -> Unit) {
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Dish?>(null) }
     var toDelete by remember { mutableStateOf<Dish?>(null) }
 
     Column(Modifier.fillMaxSize()) {
-        Text(
-            "Productos y cantidades",
-            fontSize = 24.sp,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp)
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BackIconButton(onClick = onBack)
+            Text("Productos y cantidades", fontSize = 22.sp, color = Color.White, fontWeight = FontWeight.Bold)
+        }
         LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
@@ -478,7 +500,7 @@ private fun ResultsScreen(results: List<ComedorResult>, onBack: () -> Unit) {
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = onBack) { Text("← Volver") }
+            BackIconButton(onClick = onBack)
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = {
                 val intent = Intent(Intent.ACTION_SEND).apply {
