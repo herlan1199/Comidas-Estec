@@ -86,12 +86,12 @@ object PdfExport {
                 val baseline = w.y + 13f
                 w.canvas.drawText(l.dishName, MARGIN, baseline, nameP)
                 if (l.gramsPerPerson == 0.0) {
-                    w.canvas.drawText("sin gramaje", detailX, baseline, warnP)
+                    w.canvas.drawText("sin cantidad", detailX, baseline, warnP)
                 } else {
                     val extra = if (l.extra) "  (norma extra)" else ""
-                    w.canvas.drawText("${fmtNum(l.gramsPerPerson)} g × ${r.comensales}$extra", detailX, baseline, detailP)
+                    w.canvas.drawText("${fmtQuantity(l.gramsPerPerson, l.measureType)} × ${r.comensales}$extra", detailX, baseline, detailP)
                 }
-                w.canvas.drawText(fmtKg(l.totalGrams), rightX, baseline, kgP)
+                w.canvas.drawText(fmtQuantity(l.totalGrams, l.measureType), rightX, baseline, kgP)
                 w.y += 20f
             }
             w.y += 16f
@@ -104,11 +104,11 @@ object PdfExport {
         w.y += 22f
         w.canvas.drawLine(MARGIN, w.y, rightX, w.y, linePaint)
         w.y += 8f
-        totals.forEach { (name, g) ->
+        totals.forEach { total ->
             w.ensure(22f)
             val baseline = w.y + 13f
-            w.canvas.drawText(name, MARGIN, baseline, nameP)
-            w.canvas.drawText(fmtKg(g), rightX, baseline, kgP)
+            w.canvas.drawText(total.dishName, MARGIN, baseline, nameP)
+            w.canvas.drawText(fmtQuantity(total.total, total.measureType), rightX, baseline, kgP)
             w.y += 20f
         }
 

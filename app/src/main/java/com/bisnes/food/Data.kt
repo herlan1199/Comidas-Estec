@@ -7,13 +7,16 @@ import org.json.JSONObject
 import java.util.Locale
 import java.util.UUID
 
-/** Plato registrado en la app. grams = gramaje por comensal. */
+enum class MeasureType { WEIGHT, UNIT }
+
+/** Producto/plato: la cantidad por comensal puede expresarse en gramos o unidades. */
 data class Dish(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
     val grams: Double,
     val isRice: Boolean = false,
-    val extraGrams: Double = 360.0 // norma extra (solo se usa si isRice)
+    val extraGrams: Double = 360.0, // norma extra (solo se usa si isRice)
+    val measureType: MeasureType = MeasureType.WEIGHT
 )
 
 data class Comedor(
@@ -28,7 +31,8 @@ data class ResultLine(
     val dishName: String,
     val gramsPerPerson: Double,
     val totalGrams: Double,
-    val extra: Boolean
+    val extra: Boolean,
+    val measureType: MeasureType = MeasureType.WEIGHT
 )
 
 data class ComedorResult(val name: String, val comensales: Int, val lines: List<ResultLine>)
@@ -54,23 +58,24 @@ class AppStore(context: Context) {
         if (prefs.contains("dishes")) load() else seed()
     }
 
-    /** Datos iniciales. Los platos con gramaje 0.0 hay que completarlos en la pestaña "Platos". */
+    /** Datos iniciales. Las cantidades 0.0 deben completarse en la pestaña de productos. */
     private fun seed() {
-        fun d(name: String, grams: Double, rice: Boolean = false): Dish =
-            Dish(name = name, grams = grams, isRice = rice).also { dishes.add(it) }
+        fun d(name: String, grams: Double, rice: Boolean = false, unit: Boolean = false): Dish =
+            Dish(name = name, grams = grams, isRice = rice,
+                measureType = if (unit) MeasureType.UNIT else MeasureType.WEIGHT).also { dishes.add(it) }
 
         val arrozBlanco = d("Arroz blanco", 230.0, true)
         val arrozMoro = d("Arroz moro", 230.0, true)
         val potajeColorado = d("Potaje colorado", 240.0)
         val potajeNegro = d("Potaje negro", 200.0)
-        val cerdo = d("Cerdo asado", 0.0)
-        val malanga = d("Malanga hervida", 0.0)
-        val polloAsado = d("Pollo asado", 0.0)
+        val cerdo = d("Cerdo asado", 0.0, unit = true)
+        val malanga = d("Malanga hervida", 0.0, unit = true)
+        val polloAsado = d("Pollo asado", 0.0, unit = true)
         val calabaza = d("Calabaza hervida", 0.0)
         val sopaPollo = d("Sopa de pollo", 0.0)
-        val carneRes = d("Carne de res asada", 0.0)
+        val carneRes = d("Carne de res asada", 0.0, unit = true)
         val ensalada = d("Ensalada", 0.0)
-        val polloFrito = d("Pollo frito", 0.0)
+        val polloFrito = d("Pollo frito", 0.0, unit = true)
 
         comedores.add(Comedor(name = "Comedor 1", comensales = 300,
             dishIds = listOf(arrozBlanco.id, potajeColorado.id, cerdo.id, malanga.id)))
@@ -95,7 +100,8 @@ class AppStore(context: Context) {
                     name = o.getString("name"),
                     grams = o.getDouble("grams"),
                     isRice = o.getBoolean("rice"),
-                    extraGrams = o.getDouble("extra")
+                    extraGrams = o.getDouble("extra"),
+                    measureType = runCatching { MeasureType.valueOf(o.optString("measureType", "WEIGHT")) }.getOrDefault(MeasureType.WEIGHT)
                 )
             )
         }
@@ -120,7 +126,7 @@ class AppStore(context: Context) {
         dishes.forEach {
             da.put(
                 JSONObject().put("id", it.id).put("name", it.name).put("grams", it.grams)
-                    .put("rice", it.isRice).put("extra", it.extraGrams)
+                    .put("rice", it.isRice).put("extra", it.extraGrams).put("measureType", it.measureType.name)
             )
         }
         val ca = JSONArray()
@@ -179,33 +185,38 @@ class AppStore(context: Context) {
         save()
     }
 
-    /* ---------- Cálculo: comensales × gramaje ---------- */
+    /* ---------- Cálculo: comensales × cantidad ---------- */
 
     fun calculate(): List<ComedorResult> = comedores.map { c ->
         val lines = c.dishIds.mapNotNull { dish(it) }.map { d ->
             val extra = c.extraRice && d.isRice
             val g = if (extra) d.extraGrams else d.grams
-            ResultLine(d.name, g, g * c.comensales, extra)
+            ResultLine(d.name, g, g * c.comensales, extra, d.measureType)
         }
         ComedorResult(c.name.ifBlank { "Comedor" }, c.comensales, lines)
     }
 }
 
 /** Total por plato sumando todos los comedores. */
-fun totalsOf(results: List<ComedorResult>): List<Pair<String, Double>> =
+fun totalsOf(results: List<ComedorResult>): List<TotalLine> =
     results.flatMap { it.lines }
-        .groupBy { it.dishName }
-        .map { (name, lines) -> name to lines.sumOf { it.totalGrams } }
+        .groupBy { it.dishName to it.measureType }
+        .map { (key, lines) -> TotalLine(key.first, lines.sumOf { it.totalGrams }, key.second) }
+
+data class TotalLine(val dishName: String, val total: Double, val measureType: MeasureType)
+
+fun fmtQuantity(value: Double, type: MeasureType): String =
+    if (type == MeasureType.WEIGHT) fmtKg(value) else "${fmtNum(value)} ud."
 
 fun buildShareText(results: List<ComedorResult>): String = buildString {
     results.forEach { r ->
         appendLine("${r.name} — ${r.comensales} comensales")
         r.lines.forEach { l ->
             val extra = if (l.extra) " (norma extra)" else ""
-            appendLine("  • ${l.dishName}: ${fmtKg(l.totalGrams)} (${fmtNum(l.gramsPerPerson)} g × ${r.comensales})$extra")
+            appendLine("  • ${l.dishName}: ${fmtQuantity(l.totalGrams, l.measureType)} (${fmtQuantity(l.gramsPerPerson, l.measureType)} por comensal × ${r.comensales})$extra")
         }
         appendLine()
     }
     appendLine("TOTALES")
-    totalsOf(results).forEach { (name, g) -> appendLine("  • $name: ${fmtKg(g)}") }
+    totalsOf(results).forEach { t -> appendLine("  • ${t.dishName}: ${fmtQuantity(t.total, t.measureType)}") }
 }
