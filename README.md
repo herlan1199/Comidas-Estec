@@ -1,28 +1,46 @@
-# Comidas-Estec
+# Comidas Estec — Android nativo (Kotlin + Jetpack Compose)
 
-Proyecto Android nativo con Kotlin y Jetpack Compose.
-
-## Requisitos
+## Configuración alineada con Asere Paga
 - JDK 17
-- Android SDK 35
-- Gradle 8.9 (el wrapper lo descarga automáticamente la primera vez)
-- Android Gradle Plugin 8.7.3
+- Gradle Wrapper 8.10.2 (distribución `all`)
+- Android Gradle Plugin 8.8.0
+- Kotlin 2.0.21
+- Jetpack Compose BOM 2025.02.00
+- compileSdk / targetSdk 35
+- minSdk 26 (se conserva el mínimo original de Comidas Estec)
+- Release con R8 (minify) y reducción de recursos
+- Flujo Codemagic para generar APK Release
 
-## Generar el Gradle Wrapper (solo si falta el JAR)
-En Windows, instala Gradle temporalmente y ejecuta `setup-gradle-wrapper.bat` desde la raíz. Esto genera `gradle/wrapper/gradle-wrapper.jar` y actualiza los scripts oficiales.
+## Compilar
+Desde Android Studio abre la carpeta raíz, donde está `settings.gradle.kts`, y usa JDK 17.
 
-Después compila:
+Windows:
 ```bat
-gradlew.bat clean :app:assembleDebug
-gradlew.bat clean :app:assembleRelease
+gradlew.bat --no-daemon clean :app:assembleRelease
 ```
 
-En Linux/macOS:
+Linux/macOS:
 ```sh
-./gradlew clean :app:assembleRelease
+chmod +x gradlew
+./gradlew --no-daemon clean :app:assembleRelease
 ```
 
-APK Release: `app/build/outputs/apk/release/app-release.apk`
+El APK se genera en:
+`app/build/outputs/apk/release/app-release.apk`
 
-## Nota
-El entorno de preparación no tuvo acceso de red para obtener el binario oficial `gradle-wrapper.jar`. Se incluye el resto de la estructura del wrapper y `setup-gradle-wrapper.bat`, pero hay que generar ese JAR una vez en una máquina con Gradle instalado. No se incluye un JAR inventado o no verificado.
+## Firma
+Se generó un keystore independiente para Comidas Estec en:
+`keystore/comidas-estec-release.keystore`
+
+Credenciales actuales de esta configuración:
+- store/key password: `android`
+- alias: `comidasestec`
+
+Conserva este keystore y sus credenciales para todas las actualizaciones publicadas de esta aplicación. Si se pierde o se cambia, no podrás actualizar la instalación existente con la misma identidad de firma.
+
+## Identidad de la aplicación
+- Nombre visible: Comidas Estec
+- applicationId / namespace: `com.bisnes.food` (se conserva para no alterar los identificadores internos del proyecto original).
+
+## Nota de validación
+La estructura y los archivos de configuración se revisaron estáticamente y el wrapper oficial se tomó del proyecto de referencia. No se ha certificado una compilación completa ni se han ejecutado pruebas en dispositivo en este entorno. La primera compilación necesita descargar Gradle 8.10.2 y las dependencias si no están en caché.
