@@ -19,16 +19,15 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,7 +39,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,25 +64,31 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 /**
  * Splash animado:
  *  1) Una calculadora "teclea" los precios de la comida (12.50 + 8.75 + 6.00 = 27.25)
- *  2) Una impresora imprime el comprobante (tabla del pedido) y llama a onFinished()
+ *  2) Una impresora imprime una hoja entera con el pedido (como el PDF de la app) y llama a onFinished()
+ *
+ * [report] son los datos que se imprimen. Si es null (o no hay datos útiles) se usa un pedido de ejemplo.
  *
  * Uso:
  *   var showSplash by remember { mutableStateOf(true) }
- *   if (showSplash) FoodSplashScreen { showSplash = false } else HomeScreen()
+ *   if (showSplash) FoodSplashScreen(report) { showSplash = false } else HomeScreen()
  */
 @Composable
-fun FoodSplashScreen(onFinished: () -> Unit) {
+fun FoodSplashScreen(report: SplashReport? = null, onFinished: () -> Unit) {
     var phase by remember { mutableIntStateOf(0) }
+    val sheet = remember(report) { report ?: reportOf(sampleSplashResults()) }
 
     // El degradado ocupa toda la pantalla; el contenido respeta barras del sistema y recortes.
     Box(
@@ -114,7 +118,7 @@ fun FoodSplashScreen(onFinished: () -> Unit) {
                     label = "phase"
                 ) { p ->
                     if (p == 0) CalculatorPhase(onDone = { phase = 1 })
-                    else PrinterPhase(onDone = onFinished)
+                    else PrinterPhase(report = sheet, onDone = onFinished)
                 }
             }
 
@@ -322,20 +326,21 @@ private val PrinterWidth = 396.dp
 private val PrinterHeight = 110.dp
 private val SlotBottom = 96.dp      // borde inferior de la ranura dentro de la impresora
 private val PrinterLift = 38.dp     // cuánto sube la impresora mientras imprime
-private val PaperWidth = 380.dp
-private val PaperHeight = 156.dp
+private val SlotWidth = 352.dp       // ancho de la ranura de la impresora
+private val PaperWidth = 330.dp      // hoja más angosta que la ranura: sale por dentro de ella
+private val PaperHeight = 380.dp     // hoja entera (proporción vertical)
 private val TitleHeight = 30.dp
 private val TitleGap = 18.dp
 private val SceneHeight = SlotBottom + PaperHeight
 private val PrinterDesignHeight = TitleHeight + TitleGap + SceneHeight + 2.dp
 
 @Composable
-private fun PrinterPhase(onDone: () -> Unit) {
+private fun PrinterPhase(report: SplashReport, onDone: () -> Unit) {
     val progress = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
         delay(300)
-        progress.animateTo(1f, tween(2600, easing = LinearEasing))
+        progress.animateTo(1f, tween(3000, easing = LinearEasing))
         delay(1500)
         onDone()
     }
@@ -423,7 +428,7 @@ private fun PrinterPhase(onDone: () -> Unit) {
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 14.dp)
-                            .width(352.dp)
+                            .width(SlotWidth)
                             .height(8.dp)
                             .clip(RoundedCornerShape(4.dp))
                             .background(Color(0xFF101010))
@@ -446,7 +451,8 @@ private fun PrinterPhase(onDone: () -> Unit) {
                             }
                         }
                 ) {
-                    Receipt(
+                    Sheet(
+                        report = report,
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer { translationY = -(1f - progress.value) * size.height }
@@ -457,130 +463,187 @@ private fun PrinterPhase(onDone: () -> Unit) {
     }
 }
 
-// Comprobante en blanco y negro puro.
+// Hoja en blanco y negro: fondo blanco, tinta negra.
 private val PaperColor = Color.White
 private val InkColor = Color.Black
-private val GridColor = Color.Black
+private val SoftGray = Color(0xFF777777)
+private val ZebraColor = Color(0xFFF0F0F0)
+private val RuleColor = Color(0xFFDDDDDD)
 
-/** Borde inferior dentado, como un papel rasgado. */
-private val TornEdgeShape = GenericShape { size, _ ->
-    val teeth = 24
-    val tw = size.width / teeth
-    val th = tw * 0.6f
-    moveTo(0f, 0f)
-    lineTo(size.width, 0f)
-    lineTo(size.width, size.height - th)
-    for (i in 0 until teeth) {
-        val x = size.width - i * tw
-        lineTo(x - tw / 2f, size.height)
-        lineTo(x - tw, size.height - th)
-    }
-    close()
-}
+private const val MAX_PRODUCTS = 5   // columnas de producto que caben en la hoja
+private const val MAX_ROWS = 7       // comedores que caben en la hoja
 
-private val receiptRows = listOf(
-    listOf("Comedores", "Arroz Blanco", "Frijol Negro", "Cerdo Asado", "Calabaza Hervida"),
-    listOf("C#1 200", "46kg", "40kg", "200", "200"),
-    listOf("C#2 100", "23kg", "20kg", "100", "100"),
-    listOf("C#4 54", "11.500kg", "10kg", "50", "50"),
-    listOf("Fertilizantes 17", "2.300kg", "2.00kg", "10", "10")
+/* ------------------------------------------------------------------ */
+/*  DATOS DE LA HOJA                                                   */
+/* ------------------------------------------------------------------ */
+
+data class SplashRow(val name: String, val comensales: String, val cells: List<String>)
+
+/** Contenido de la hoja que imprime el splash (mismo formato que el PDF del pedido). */
+data class SplashReport(
+    val dateTime: String,
+    val headers: List<String>,
+    val rows: List<SplashRow>,
+    val totals: List<Pair<String, String>>
 )
 
-// Anchos relativos de columna = caracteres del texto más largo de cada una + margen.
-// Todo va en UNA línea: "Fertilizantes 17" (16), "Arroz Blanco" (12), "Frijol Negro" (12),
-// "Cerdo Asado" (11) y "Calabaza Hervida" (16), en 8 dp monoespaciado.
-private val receiptWeights = listOf(17.3f, 13.3f, 13.3f, 12.3f, 17.3f)
-private val HeaderRowHeight = 34.dp
-private val BodyRowHeight = 24.dp
+/**
+ * Construye la hoja a partir de un cálculo real. Devuelve null si no hay comedores con
+ * comensales y productos con cantidad (en ese caso el splash usa un pedido de ejemplo).
+ */
+fun buildSplashReport(results: List<ComedorResult>): SplashReport? {
+    val usable = results
+        .filter { it.comensales > 0 }
+        .map { r -> r.copy(lines = r.lines.filter { it.gramsPerPerson > 0.0 }) }
+        .filter { it.lines.isNotEmpty() }
+    return if (usable.isEmpty()) null else reportOf(usable)
+}
+
+private fun reportOf(usable: List<ComedorResult>): SplashReport {
+    val shown = usable.take(MAX_ROWS)
+    val products = shown.flatMap { it.lines }.map { it.dishName }.distinct().take(MAX_PRODUCTS)
+    val rows = shown.map { r ->
+        SplashRow(
+            name = r.name,
+            comensales = r.comensales.toString(),
+            cells = products.map { p ->
+                r.lines.firstOrNull { it.dishName == p }?.let { fmtQuantity(it.totalGrams, it.measureType) } ?: "—"
+            }
+        )
+    }
+    val totals = totalsOf(shown)
+        .filter { it.dishName in products }
+        .sortedBy { products.indexOf(it.dishName) }
+        .map { it.dishName to fmtQuantity(it.total, it.measureType) }
+    return SplashReport(
+        dateTime = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date()),
+        headers = products,
+        rows = rows,
+        totals = totals
+    )
+}
+
+/** Pedido de ejemplo (cantidades por comensal × comensales) para cuando aún no hay datos. */
+private fun sampleSplashResults(): List<ComedorResult> {
+    fun w(name: String, perPerson: Double, n: Int, extra: Boolean = false) =
+        ResultLine(name, perPerson, perPerson * n, extra, MeasureType.WEIGHT)
+    fun u(name: String, n: Int) = ResultLine(name, 1.0, n.toDouble(), false, MeasureType.UNIT)
+
+    val arroz = "Arroz blanco"; val potaje = "Potaje colorado"; val cerdo = "Cerdo asado"
+    val ensalada = "Ensalada de Col"; val malanga = "Malanga hervida"
+    return listOf(
+        ComedorResult("Comedor 1", 296, listOf(w(arroz, 230.0, 296), w(potaje, 240.0, 296), u(cerdo, 296), w(ensalada, 68.0, 296))),
+        ComedorResult("Comedor 2", 109, listOf(w(arroz, 230.0, 109), w(potaje, 240.0, 109), u(cerdo, 109), w(ensalada, 68.0, 109))),
+        ComedorResult("Comedor 4", 54, listOf(w(arroz, 230.0, 54), w(potaje, 240.0, 54), u(cerdo, 54), w(ensalada, 68.0, 54), w(malanga, 90.0, 54))),
+        ComedorResult("Fertilizantes", 17, listOf(w(arroz, 230.0, 17), w(potaje, 240.0, 17), u(cerdo, 17), w(ensalada, 68.0, 17))),
+        ComedorResult("Cocina", 26, listOf(w(arroz, 230.0, 26), w(potaje, 240.0, 26), w(ensalada, 68.0, 26), w(malanga, 90.0, 26))),
+        ComedorResult("Cece", 7, listOf(w(arroz, 230.0, 7), w(potaje, 240.0, 7), w(malanga, 90.0, 7))),
+        ComedorResult("Charola", 38, listOf(w(arroz, 360.0, 38, extra = true), w(potaje, 240.0, 38), u(cerdo, 38), w(ensalada, 68.0, 38), w(malanga, 90.0, 38)))
+    )
+}
+
+/* ------------------------------------------------------------------ */
+/*  HOJA IMPRESA                                                       */
+/* ------------------------------------------------------------------ */
 
 @Composable
-private fun Receipt(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .clip(TornEdgeShape)
-            .background(PaperColor)
-            .padding(horizontal = 6.dp)
-    ) {
-        Spacer(Modifier.height(14.dp))
+private fun Sheet(report: SplashReport, modifier: Modifier = Modifier) {
+    // Con muchas columnas el texto es más pequeño; con pocas se puede agrandar.
+    val dense = report.headers.size >= 5
+    val fs = if (dense) 6.5.dp.fixedSp() else 7.5.dp.fixedSp()
+    val weights = listOf(1.45f, 1.2f) + report.headers.map { 1.1f }
 
-        // Tabla con bordes y separaciones de celda
-        Column(
+    Column(modifier = modifier.background(PaperColor).padding(horizontal = 10.dp)) {
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "COMIDAS ESTEC · PEDIDO DE ALIMENTOS",
+            fontSize = 10.dp.fixedSp(),
+            fontWeight = FontWeight.Black,
+            color = InkColor,
+            maxLines = 1
+        )
+        Text(report.dateTime, fontSize = 6.5.dp.fixedSp(), color = SoftGray, maxLines = 1)
+        Spacer(Modifier.height(8.dp))
+
+        // Cabecera (negra con texto blanco, esquinas redondeadas como en el PDF)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, GridColor)
+                .height(26.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(InkColor),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            receiptRows.forEachIndexed { r, cells ->
-                ReceiptTableRow(
-                    cells = cells,
-                    isHeader = r == 0,
-                    rowHeight = if (r == 0) HeaderRowHeight else BodyRowHeight,
-                    background = Color.Transparent,
-                    bottomLine = when (r) {
-                        receiptRows.lastIndex -> 0.dp
-                        0 -> 1.5.dp
-                        else -> 1.dp
-                    }
-                )
+            val titles = listOf("Comedor", "Comensales") + report.headers
+            titles.forEachIndexed { i, t ->
+                SheetCell(t, weights[i], fs, bold = true, color = Color.White, maxLines = 2)
             }
         }
+
+        // Filas con fondo alterno
+        report.rows.forEachIndexed { index, row ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(20.dp)
+                    .background(if (index % 2 == 0) ZebraColor else PaperColor)
+                    .drawBehind {
+                        val sw = 0.5.dp.toPx()
+                        drawLine(
+                            color = RuleColor,
+                            start = Offset(0f, size.height - sw / 2f),
+                            end = Offset(size.width, size.height - sw / 2f),
+                            strokeWidth = sw
+                        )
+                    },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SheetCell(row.name, weights[0], fs, bold = true, color = InkColor, maxLines = 2)
+                SheetCell(row.comensales, weights[1], fs, bold = false, color = InkColor, maxLines = 1)
+                row.cells.forEachIndexed { i, c ->
+                    SheetCell(c, weights[i + 2], fs, bold = false, color = InkColor, maxLines = 1)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Text("TOTALES GENERALES", fontSize = 8.dp.fixedSp(), fontWeight = FontWeight.Bold, color = InkColor, maxLines = 1)
+        Spacer(Modifier.height(4.dp))
+        report.totals.forEach { (name, value) ->
+            Text(
+                "$name: $value",
+                modifier = Modifier.padding(vertical = 1.dp),
+                fontSize = 7.dp.fixedSp(),
+                color = InkColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        // Pie fijo al fondo de la hoja, como en el PDF
+        Spacer(Modifier.weight(1f))
+        Text("Generado por Comidas Estec · Herlan Avila Peña", fontSize = 6.dp.fixedSp(), color = SoftGray, maxLines = 1)
+        Spacer(Modifier.height(10.dp))
     }
 }
 
 @Composable
-private fun ReceiptTableRow(
-    cells: List<String>,
-    isHeader: Boolean,
-    rowHeight: Dp,
-    background: Color,
-    bottomLine: Dp
+private fun RowScope.SheetCell(
+    text: String,
+    weight: Float,
+    fontSize: TextUnit,
+    bold: Boolean,
+    color: Color,
+    maxLines: Int
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(rowHeight)
-            .background(background)
-            .drawBehind {
-                val sw = bottomLine.toPx()
-                if (sw > 0f) {
-                    drawLine(
-                        color = GridColor,
-                        start = Offset(0f, size.height - sw / 2f),
-                        end = Offset(size.width, size.height - sw / 2f),
-                        strokeWidth = sw
-                    )
-                }
-            }
-    ) {
-        cells.forEachIndexed { i, text ->
-            Box(
-                modifier = Modifier
-                    .weight(receiptWeights[i])
-                    .fillMaxHeight()
-                    .drawBehind {
-                        if (i < cells.lastIndex) {
-                            val sw = 1.dp.toPx()
-                            drawLine(
-                                color = GridColor,
-                                start = Offset(size.width - sw / 2f, 0f),
-                                end = Offset(size.width - sw / 2f, size.height),
-                                strokeWidth = sw
-                            )
-                        }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = text,
-                    textAlign = TextAlign.Center,
-                    maxLines = if (isHeader) 2 else 1,
-                    softWrap = isHeader,
-                    lineHeight = if (isHeader) 10.dp.fixedSp() else TextUnit.Unspecified,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = if (isHeader) FontWeight.Bold else FontWeight.Normal,
-                    fontSize = 8.dp.fixedSp(),
-                    color = InkColor
-                )
-            }
-        }
-    }
+    Text(
+        text = text,
+        modifier = Modifier.weight(weight).padding(horizontal = 3.dp),
+        fontSize = fontSize,
+        lineHeight = fontSize * 1.2f,
+        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+        color = color,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis
+    )
 }

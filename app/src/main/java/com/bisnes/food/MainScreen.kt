@@ -4,6 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +45,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -57,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import java.util.UUID
 
 private val BgColor = Color(0xFF0B1118)
@@ -66,8 +71,41 @@ private val Accent = Color(0xFF35D0A0)
 private val Muted = Color(0xFF9BAAB8)
 private const val DEVELOPER_WHATSAPP = "5363832551"
 
+/**
+ * Flujo tras el splash:
+ *  0) acceso al archivo de respaldo de platos (si no está concedido ni omitido)
+ *  1) si no hay platos (primera vez): pantalla para registrarlos
+ *  2) menú del día -> comedores con comensales -> platos de cada comedor
+ */
 @Composable
 fun MainScreen(store: AppStore) {
+    val context = LocalContext.current
+    var stage by rememberSaveable {
+        mutableStateOf(
+            when {
+                !store.backupSkipped && !BackupFile.hasAccess(context) -> 0
+                store.dishes.isEmpty() -> 1
+                else -> 2
+            }
+        )
+    }
+    var showBackup by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = showBackup) { showBackup = false }
+
+    when {
+        stage == 0 || showBackup -> BackupAccessScreen(store) {
+            showBackup = false
+            if (stage == 0) stage = if (store.dishes.isEmpty()) 1 else 2
+        }
+        stage == 1 -> DishesSetupScreen(store) { stage = 2 }
+        else -> MainFlow(store, onOpenBackup = { showBackup = true })
+    }
+}
+
+@Composable
+private fun MainFlow(store: AppStore, onOpenBackup: () -> Unit) {
+    val context = LocalContext.current
     var selectedSection by remember { mutableIntStateOf(0) }
     var results by remember { mutableStateOf<List<ComedorResult>?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
@@ -110,6 +148,9 @@ fun MainScreen(store: AppStore) {
                             Icon(Icons.Default.MoreVert, contentDescription = "Abrir menú", tint = Accent)
                         }
                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, modifier = Modifier.background(SurfaceAlt)) {
+                            if (!BackupFile.hasAccess(context)) {
+                                DropdownMenuItem(text = { Text("💾  Activar respaldo de platos", color = Color.White) }, onClick = { menuExpanded = false; onOpenBackup() })
+                            }
                             DropdownMenuItem(text = { Text("📋  Menú del día", color = Color.White) }, onClick = { menuExpanded = false; editingMenu = true })
                             DropdownMenuItem(text = { Text("🍲  Platos", color = Color.White) }, onClick = { selectedSection = 1; menuExpanded = false })
                             DropdownMenuItem(text = { Text("ⓘ  Sobre el desarrollador", color = Color.White) }, onClick = { menuExpanded = false; showAbout = true })
@@ -360,6 +401,164 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
 }
 
 /* ------------------------------------------------------------------ */
+/*  RESPALDO DE PLATOS EN ARCHIVO                                      */
+/* ------------------------------------------------------------------ */
+
+@Composable
+private fun BackupAccessScreen(store: AppStore, onFinished: () -> Unit) {
+    val context = LocalContext.current
+    var granted by remember { mutableStateOf(BackupFile.hasAccess(context)) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        granted = BackupFile.hasAccess(context)
+    }
+
+    // Al volver de Ajustes se detecta el permiso sin que el usuario tenga que pulsar nada.
+    LaunchedEffect(Unit) {
+        while (true) {
+            granted = BackupFile.hasAccess(context)
+            delay(500)
+        }
+    }
+    // Con acceso: se recuperan los platos guardados (si los hay) y se continúa.
+    LaunchedEffect(granted) {
+        if (granted) {
+            store.syncBackup()
+            onFinished()
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().background(BgColor).padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("💾", fontSize = 52.sp)
+        Spacer(Modifier.height(14.dp))
+        Text("Respaldo de platos", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Tus platos se guardan en un archivo del teléfono (${BackupFile.displayPath()}). " +
+                "Así, si desinstalas y vuelves a instalar la app, tus platos se recuperan solos.",
+            color = Muted, fontSize = 14.sp, lineHeight = 21.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R)
+                "Se abrirá Ajustes: activa «Permitir gestionar todos los archivos» para Comidas Estec y vuelve a la app."
+            else "Android te pedirá permiso de almacenamiento.",
+            color = Muted, fontSize = 13.sp, lineHeight = 19.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(
+            onClick = {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) BackupFile.openAllFilesSettings(context)
+                else launcher.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            },
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF06251D))
+        ) { Text("Permitir acceso", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+        TextButton(onClick = { store.skipBackup(); onFinished() }) {
+            Text("Ahora no (los platos se borrarán si desinstalas)", color = Muted, fontSize = 13.sp)
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/*  PRIMERA VEZ: REGISTRAR PLATOS                                      */
+/* ------------------------------------------------------------------ */
+
+@Composable
+private fun DishesSetupScreen(store: AppStore, onContinue: () -> Unit) {
+    val context = LocalContext.current
+    var creating by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Dish?>(null) }
+    var toDelete by remember { mutableStateOf<Dish?>(null) }
+    val backupOn = remember { BackupFile.hasAccess(context) }
+
+    Column(Modifier.fillMaxSize().background(BgColor)) {
+        Column(Modifier.padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)) {
+            Text("Registra tus platos", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+            Text("Paso 1 · Catálogo de platos", color = Muted, fontSize = 12.sp)
+        }
+        Text(
+            if (store.dishes.isEmpty())
+                "Todavía no tienes platos. Registra cada plato con su cantidad por comensal (en gramos o en unidades). Cada día elegirás de aquí el menú."
+            else "Puedes seguir agregando platos o continuar al menú del día.",
+            color = Muted, fontSize = 13.sp, lineHeight = 19.sp,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+        )
+        Text(
+            if (backupOn) "💾 Se guardan también en ${BackupFile.displayPath()}"
+            else "⚠ Sin respaldo en archivo: si desinstalas la app se borrarán los platos.",
+            color = if (backupOn) Accent else Muted, fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
+        )
+        LazyColumn(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(store.dishes, key = { it.id }) { d ->
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = SurfaceColor),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(Modifier.padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(d.name, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            Text(
+                                when {
+                                    d.grams == 0.0 -> "⚠ Falta cantidad"
+                                    d.measureType == MeasureType.UNIT -> "${fmtNum(d.grams)} unidades por comensal"
+                                    d.isRice -> "${fmtG(d.grams)} por comensal · norma extra ${fmtG(d.extraGrams)}"
+                                    else -> "${fmtG(d.grams)} por comensal"
+                                },
+                                fontSize = 13.sp, color = if (d.grams == 0.0) Accent else Muted
+                            )
+                        }
+                        IconButton(onClick = { editing = d }) { Icon(Icons.Default.Edit, contentDescription = "Editar", tint = Accent) }
+                        IconButton(onClick = { toDelete = d }) { Icon(Icons.Default.Delete, contentDescription = "Eliminar") }
+                    }
+                }
+            }
+        }
+        OutlinedButton(
+            onClick = { creating = true },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent)
+        ) { Text("＋ Registrar plato", fontWeight = FontWeight.Bold) }
+        Button(
+            onClick = onContinue,
+            enabled = store.dishes.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp).height(54.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF06251D))
+        ) { Text(if (store.dishes.isEmpty()) "Registra al menos un plato" else "Continuar al menú del día", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+    }
+
+    if (creating) DishDialog(null, onDismiss = { creating = false }) {
+        store.addDish(it)
+        creating = false
+    }
+    editing?.let { d -> DishDialog(d, onDismiss = { editing = null }) {
+        store.updateDish(it)
+        editing = null
+    } }
+    toDelete?.let { d ->
+        AlertDialog(
+            onDismissRequest = { toDelete = null },
+            title = { Text("Eliminar plato") },
+            text = { Text("¿Eliminar ${d.name}?") },
+            confirmButton = { TextButton(onClick = { store.deleteDish(d.id); toDelete = null }) { Text("Eliminar") } },
+            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Cancelar") } }
+        )
+    }
+}
+
+/* ------------------------------------------------------------------ */
 /*  MENÚ DEL DÍA                                                       */
 /* ------------------------------------------------------------------ */
 
@@ -386,8 +585,8 @@ private fun MenuSetupScreen(store: AppStore, isFirst: Boolean, onDone: () -> Uni
             }
         }
         Text(
-            if (isFirst) "Para empezar, marca los productos del menú de hoy. Después podrás agregar los comedores y elegir qué lleva cada uno."
-            else "Marca los productos disponibles hoy. Si quitas uno, se quitará también de los comedores que lo llevaban.",
+            if (isFirst) "Marca los platos del menú de hoy. Después podrás agregar los comedores y elegir qué lleva cada uno."
+            else "Marca los platos disponibles hoy. Si quitas uno, se quitará también de los comedores que lo llevaban.",
             color = Muted, fontSize = 13.sp, lineHeight = 19.sp,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
         )
@@ -429,7 +628,7 @@ private fun MenuSetupScreen(store: AppStore, isFirst: Boolean, onDone: () -> Uni
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent)
-                ) { Text("＋ Registrar producto nuevo", fontWeight = FontWeight.Bold) }
+                ) { Text("＋ Registrar plato nuevo", fontWeight = FontWeight.Bold) }
             }
         }
         Button(
@@ -443,7 +642,7 @@ private fun MenuSetupScreen(store: AppStore, isFirst: Boolean, onDone: () -> Uni
             colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF06251D))
         ) {
             Text(
-                if (selected.isEmpty()) "Selecciona al menos un producto" else "Confirmar menú (${selected.size})",
+                if (selected.isEmpty()) "Selecciona al menos un plato" else "Confirmar menú (${selected.size})",
                 fontSize = 17.sp, fontWeight = FontWeight.Bold
             )
         }
@@ -563,12 +762,12 @@ private fun DishDialog(initial: Dish?, onDismiss: () -> Unit, onSave: (Dish) -> 
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Registrar producto" else "Editar producto") },
+        title = { Text(if (initial == null) "Registrar plato" else "Editar plato") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = name, onValueChange = { name = it },
-                    label = { Text("Nombre del producto") }, singleLine = true)
-                Text("¿Cómo se controla este producto?", fontWeight = FontWeight.SemiBold)
+                    label = { Text("Nombre del plato") }, singleLine = true)
+                Text("¿Cómo se controla este plato?", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { measureType = MeasureType.WEIGHT; isRice = isRice && true },
                         modifier = Modifier.weight(1f)) { Text(if (measureType == MeasureType.WEIGHT) "✓ Por peso" else "Por peso") }

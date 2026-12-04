@@ -68,7 +68,9 @@ private fun App() {
     var showSplash by rememberSaveable { mutableStateOf(true) }
 
     if (showSplash) {
-        FoodSplashScreen { showSplash = false }
+        // La hoja que imprime el splash usa los datos reales (si hay); si no, un pedido de ejemplo.
+        val report = remember { buildSplashReport(store.calculate()) }
+        FoodSplashScreen(report) { showSplash = false }
     } else {
         MainScreen(store)
     }

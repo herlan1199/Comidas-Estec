@@ -59,3 +59,13 @@ La impresión depende del servicio de impresión instalado en el dispositivo y d
 2. En la pantalla principal se agregan los **comedores** con su número de comensales.
 3. Dentro de cada comedor se marca qué lleva **del menú** de hoy (también hay "Todo el menú" y la norma extra de arroz).
 4. Al día siguiente la app vuelve a pedir el menú (con el anterior preseleccionado). El menú se puede editar en cualquier momento desde el menú ⋮ → "Menú del día".
+
+## Splash: hoja impresa
+La impresora del splash imprime una hoja entera con el mismo formato del PDF del pedido (título, fecha y hora actuales, tabla de comedores × productos y totales generales). Los datos salen del cálculo real guardado en la app (hasta 7 comedores y 5 productos); si todavía no hay datos se imprime un pedido de ejemplo. La hoja (330 dp) es más angosta que la ranura de la impresora (352 dp).
+
+## Flujo tras el splash y respaldo de platos
+1. **Respaldo:** si no está concedido, se pide acceso a archivos (Android 11+: «Permitir gestionar todos los archivos»; Android 6–10: permiso de almacenamiento). Se puede omitir con «Ahora no» y activar después desde ⋮ → «Activar respaldo de platos».
+2. **Primera vez (sin platos):** pantalla para registrar platos; «Continuar» se habilita con al menos uno.
+3. **Con platos:** pantalla del menú del día → comedores con comensales → selección de platos del menú para cada comedor.
+
+Los platos se guardan también en `Documents/ComidasEstec/platos.json` (fuera de la carpeta privada de la app), por lo que no se borran al desinstalar. Al reinstalar y conceder el acceso, los platos se recuperan solos (se agregan los que falten por nombre). El archivo solo guarda platos; menú y comedores siguen en el almacenamiento interno de la app.

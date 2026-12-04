@@ -72,7 +72,13 @@ fun todayLabel(): String = SimpleDateFormat("dd/MM/yyyy", Locale.US).format(Date
 /* ---------- Almacén con persistencia ---------- */
 
 class AppStore(context: Context) {
+    private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences("comedores_store", Context.MODE_PRIVATE)
+    private var lastBackup = ""
+
+    /** El usuario eligió no activar el respaldo en archivo (no se vuelve a pedir en cada inicio). */
+    var backupSkipped by mutableStateOf(prefs.getBoolean("backupSkipped", false))
+        private set
 
     val dishes = mutableStateListOf<Dish>()
     val comedores = mutableStateListOf<Comedor>()
@@ -87,29 +93,71 @@ class AppStore(context: Context) {
     fun needsMenu(): Boolean = menuIds.isEmpty() || menuDate != todayKey()
 
     init {
-        if (prefs.contains("dishes")) load() else seed()
+        // Primera vez: no hay platos; la app pide registrarlos. Si hay acceso al archivo de
+        // respaldo, se recuperan los platos guardados (por ejemplo tras reinstalar la app).
+        if (prefs.contains("dishes")) load()
+        syncBackup()
     }
 
-    /** Datos iniciales: solo el catálogo de productos. Las cantidades 0.0 deben completarse al armar el menú o en Platos. Los comedores se agregan después de definir el menú del día. */
-    private fun seed() {
-        fun d(name: String, grams: Double, rice: Boolean = false, unit: Boolean = false): Dish =
-            Dish(name = name, grams = grams, isRice = rice,
-                measureType = if (unit) MeasureType.UNIT else MeasureType.WEIGHT).also { dishes.add(it) }
+    fun skipBackup() {
+        backupSkipped = true
+        prefs.edit().putBoolean("backupSkipped", true).apply()
+    }
 
-        d("Arroz blanco", 230.0, true)
-        d("Arroz moro", 230.0, true)
-        d("Potaje colorado", 240.0)
-        d("Potaje negro", 200.0)
-        d("Cerdo asado", 0.0, unit = true)
-        d("Malanga hervida", 0.0, unit = true)
-        d("Pollo asado", 0.0, unit = true)
-        d("Calabaza hervida", 0.0)
-        d("Sopa de pollo", 0.0)
-        d("Carne de res asada", 0.0, unit = true)
-        d("Ensalada", 0.0)
-        d("Pollo frito", 0.0, unit = true)
+    /* ---------- Respaldo de platos en archivo ---------- */
 
-        save()
+    private fun dishesJson(): String {
+        val da = JSONArray()
+        dishes.forEach {
+            da.put(
+                JSONObject().put("id", it.id).put("name", it.name).put("grams", it.grams)
+                    .put("rice", it.isRice).put("extra", it.extraGrams).put("measureType", it.measureType.name)
+            )
+        }
+        return JSONObject().put("app", "ComidasEstec").put("version", 1).put("dishes", da).toString(2)
+    }
+
+    private fun parseDishes(text: String): List<Dish>? = runCatching {
+        val da = JSONObject(text).getJSONArray("dishes")
+        List(da.length()) { i ->
+            val o = da.getJSONObject(i)
+            Dish(
+                id = o.getString("id"),
+                name = o.getString("name"),
+                grams = o.getDouble("grams"),
+                isRice = o.optBoolean("rice", false),
+                extraGrams = o.optDouble("extra", 360.0),
+                measureType = runCatching { MeasureType.valueOf(o.optString("measureType", "WEIGHT")) }.getOrDefault(MeasureType.WEIGHT)
+            )
+        }
+    }.getOrNull()
+
+    /** Escribe el archivo solo si hay acceso y los platos cambiaron desde la última vez. */
+    private fun backupDishes() {
+        val json = dishesJson()
+        if (json == lastBackup || !BackupFile.hasAccess(appContext)) return
+        if (BackupFile.write(json)) lastBackup = json
+    }
+
+    /**
+     * Recupera del archivo los platos que falten (por nombre) y deja el archivo al día.
+     * Si el archivo existe pero está dañado, no se sobrescribe hasta el próximo cambio de platos.
+     */
+    fun syncBackup() {
+        if (!BackupFile.hasAccess(appContext)) return
+        val text = BackupFile.read()
+        if (text != null) {
+            val fromFile = parseDishes(text) ?: return
+            var added = false
+            fromFile.forEach { f ->
+                if (dishes.none { it.name.trim().equals(f.name.trim(), ignoreCase = true) }) {
+                    dishes.add(f)
+                    added = true
+                }
+            }
+            if (added) { save(); return }
+        }
+        backupDishes()
     }
 
     private fun load() {
@@ -185,6 +233,7 @@ class AppStore(context: Context) {
         }
         prefs.edit().putString("dishes", da.toString()).putString("comedores", ca.toString()).putString("recipes", ra.toString())
             .putString("menuIds", JSONArray(menuIds.toList()).toString()).putString("menuDate", menuDate).apply()
+        backupDishes()
     }
 
     /* ---------- Platos ---------- */
