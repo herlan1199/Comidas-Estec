@@ -477,7 +477,8 @@ private const val MAX_ROWS = 7       // comedores que caben en la hoja
 /*  DATOS DE LA HOJA                                                   */
 /* ------------------------------------------------------------------ */
 
-data class SplashRow(val name: String, val comensales: String, val cells: List<String>)
+/** [name] ya incluye los comensales: "Comedor 1 - 296". */
+data class SplashRow(val name: String, val cells: List<String>)
 
 /** Contenido de la hoja que imprime el splash (mismo formato que el PDF del pedido). */
 data class SplashReport(
@@ -504,8 +505,7 @@ private fun reportOf(usable: List<ComedorResult>): SplashReport {
     val products = shown.flatMap { it.lines }.map { it.dishName }.distinct().take(MAX_PRODUCTS)
     val rows = shown.map { r ->
         SplashRow(
-            name = r.name,
-            comensales = r.comensales.toString(),
+            name = "${r.name} - ${r.comensales}",
             cells = products.map { p ->
                 r.lines.firstOrNull { it.dishName == p }?.let { fmtQuantity(it.totalGrams, it.measureType) } ?: "—"
             }
@@ -551,7 +551,7 @@ private fun Sheet(report: SplashReport, modifier: Modifier = Modifier) {
     // Con muchas columnas el texto es más pequeño; con pocas se puede agrandar.
     val dense = report.headers.size >= 5
     val fs = if (dense) 6.5.dp.fixedSp() else 7.5.dp.fixedSp()
-    val weights = listOf(1.45f, 1.2f) + report.headers.map { 1.1f }
+    val weights = listOf(2.2f) + report.headers.map { 1.1f }
 
     Column(modifier = modifier.background(PaperColor).padding(horizontal = 10.dp)) {
         Spacer(Modifier.height(12.dp))
@@ -574,7 +574,7 @@ private fun Sheet(report: SplashReport, modifier: Modifier = Modifier) {
                 .background(InkColor),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val titles = listOf("Comedor", "Comensales") + report.headers
+            val titles = listOf("Comedor - Comensales") + report.headers
             titles.forEachIndexed { i, t ->
                 SheetCell(t, weights[i], fs, bold = true, color = Color.White, maxLines = 2)
             }
@@ -599,9 +599,8 @@ private fun Sheet(report: SplashReport, modifier: Modifier = Modifier) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 SheetCell(row.name, weights[0], fs, bold = true, color = InkColor, maxLines = 2)
-                SheetCell(row.comensales, weights[1], fs, bold = false, color = InkColor, maxLines = 1)
                 row.cells.forEachIndexed { i, c ->
-                    SheetCell(c, weights[i + 2], fs, bold = false, color = InkColor, maxLines = 1)
+                    SheetCell(c, weights[i + 1], fs, bold = false, color = InkColor, maxLines = 1)
                 }
             }
         }

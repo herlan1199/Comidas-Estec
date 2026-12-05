@@ -35,9 +35,8 @@ object PdfExport {
             typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         }
 
-    fun create(context: Context, results: List<ComedorResult>): File {
+    fun create(context: Context, results: List<ComedorResult>, now: Date = Date()): File {
         val doc = PdfDocument()
-        val now = Date()
         val products = results.flatMap { it.lines }.map { it.dishName }.distinct()
         val page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_W, PAGE_H, 1).create())
         val canvas = page.canvas
@@ -49,12 +48,10 @@ object PdfExport {
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(220, 225, 230); strokeWidth = 1f }
         canvas.drawText("COMIDAS ESTEC · PEDIDO DE ALIMENTOS", MARGIN, 42f, title)
         canvas.drawText(SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(now), MARGIN, 61f, subtitle)
-        val columns = products.size + 2
         val tableWidth = PAGE_W - MARGIN * 2
-        val firstWidth = 112f
-        val peopleWidth = 78f
-        val productWidth = (((tableWidth - firstWidth - peopleWidth) / (products.size.coerceAtLeast(1))).coerceAtLeast(36f))
-        val widths = listOf(firstWidth, peopleWidth) + products.map { productWidth }
+        val firstWidth = 160f // "Comedor - Comensales" en una sola columna
+        val productWidth = (((tableWidth - firstWidth) / (products.size.coerceAtLeast(1))).coerceAtLeast(36f))
+        val widths = listOf(firstWidth) + products.map { productWidth }
         val totalWidth = widths.sum().coerceAtMost(tableWidth)
         val xPositions = mutableListOf<Float>()
         var x = MARGIN
@@ -63,21 +60,21 @@ object PdfExport {
         val rowH = 30f
         // Encabezado
         canvas.drawRoundRect(MARGIN, y, MARGIN + totalWidth, y + rowH, 7f, 7f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(28, 51, 65) })
-        val headers = listOf("Comedor", "Comensales") + products
+        val headers = listOf("Comedor - Comensales") + products
         headers.forEachIndexed { index, text ->
-            val clipped = if (text.length > 15) text.take(13) + "…" else text
+            val limit = if (index == 0) 24 else 15
+            val clipped = if (text.length > limit) text.take(limit - 2) + "…" else text
             canvas.drawText(clipped, xPositions[index] + 8f, y + 19f, header)
         }
         y += rowH
         results.forEachIndexed { index, result ->
             if (y + rowH > PAGE_H - 70f) return@forEachIndexed
             if (index % 2 == 0) canvas.drawRect(MARGIN, y, MARGIN + totalWidth, y + rowH, Paint().apply { color = Color.rgb(242, 246, 248) })
-            canvas.drawText(result.name.take(18), xPositions[0] + 8f, y + 19f, bold)
-            canvas.drawText(result.comensales.toString(), xPositions[1] + 8f, y + 19f, body)
+            canvas.drawText("${result.name.take(18)} - ${result.comensales}", xPositions[0] + 8f, y + 19f, bold)
             products.forEachIndexed { pIndex, product ->
                 val item = result.lines.firstOrNull { it.dishName == product }
                 val value = item?.let { fmtQuantity(it.totalGrams, it.measureType) } ?: "—"
-                canvas.drawText(value.take(12), xPositions[pIndex + 2] + 8f, y + 19f, body)
+                canvas.drawText(value.take(12), xPositions[pIndex + 1] + 8f, y + 19f, body)
             }
             canvas.drawLine(MARGIN, y + rowH, MARGIN + totalWidth, y + rowH, line)
             y += rowH
@@ -110,10 +107,10 @@ object PdfExport {
     }
 
     /** Abre el selector nativo de Android: permite elegir impresoras Wi‑Fi instaladas/configuradas. */
-    fun print(context: Context, results: List<ComedorResult>) {
+    fun print(context: Context, results: List<ComedorResult>, date: Date = Date()) {
         val activity = context as? Activity ?: return
         val manager = activity.getSystemService(Context.PRINT_SERVICE) as PrintManager
-        val source = create(context, results)
+        val source = create(context, results, date)
         val adapter = object : PrintDocumentAdapter() {
             override fun onLayout(oldAttributes: PrintAttributes?, newAttributes: PrintAttributes?, cancellationSignal: CancellationSignal?, callback: LayoutResultCallback, extras: Bundle?) {
                 if (cancellationSignal?.isCanceled == true) { callback.onLayoutCancelled(); return }
