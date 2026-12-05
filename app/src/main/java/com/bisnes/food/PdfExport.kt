@@ -49,7 +49,7 @@ object PdfExport {
         canvas.drawText("COMIDAS ESTEC · PEDIDO DE ALIMENTOS", MARGIN, 42f, title)
         canvas.drawText(SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(now), MARGIN, 61f, subtitle)
         val tableWidth = PAGE_W - MARGIN * 2
-        val firstWidth = 160f // "Comedor - Comensales" en una sola columna
+        val firstWidth = 160f // Columna "Comedor": cada fila muestra "Nombre - comensales"
         val productWidth = (((tableWidth - firstWidth) / (products.size.coerceAtLeast(1))).coerceAtLeast(36f))
         val widths = listOf(firstWidth) + products.map { productWidth }
         val totalWidth = widths.sum().coerceAtMost(tableWidth)
@@ -60,7 +60,7 @@ object PdfExport {
         val rowH = 30f
         // Encabezado
         canvas.drawRoundRect(MARGIN, y, MARGIN + totalWidth, y + rowH, 7f, 7f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(28, 51, 65) })
-        val headers = listOf("Comedor - Comensales") + products
+        val headers = listOf("Comedor") + products
         headers.forEachIndexed { index, text ->
             val limit = if (index == 0) 24 else 15
             val clipped = if (text.length > limit) text.take(limit - 2) + "…" else text
