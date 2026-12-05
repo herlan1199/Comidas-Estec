@@ -451,6 +451,7 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
                 val chosen = c.variantByDish[d.id]?.let { vid -> d.variants.firstOrNull { it.id == vid } }
                 val amount = chosen?.amount ?: d.grams
                 val type = chosen?.measureType ?: d.measureType
+                var variantMenuExpanded by remember(d.id) { mutableStateOf(false) }
                 Row(
                     Modifier.fillMaxWidth().clickable {
                         val now = c.dishIds.toSet()
@@ -469,6 +470,57 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
                         color = if (chosen != null || amount == 0.0) Accent else Color.Gray,
                         fontSize = 14.sp
                     )
+                    Box {
+                        IconButton(
+                            onClick = { variantMenuExpanded = true },
+                            enabled = checked && d.variants.isNotEmpty(),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = if (d.variants.isEmpty()) "Este plato no tiene variantes" else "Seleccionar variante de ${d.name}",
+                                tint = if (checked && d.variants.isNotEmpty()) Accent else Muted
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = variantMenuExpanded,
+                            onDismissRequest = { variantMenuExpanded = false },
+                            modifier = Modifier.background(SurfaceAlt)
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text("Cantidad normal", color = Color.White)
+                                        Text(qtyText(d.measureType, d.grams), color = Muted, fontSize = 12.sp)
+                                    }
+                                },
+                                onClick = {
+                                    setVariant(d.id, null)
+                                    variantMenuExpanded = false
+                                },
+                                trailingIcon = {
+                                    if (chosen == null) Text("✓", color = Accent)
+                                }
+                            )
+                            d.variants.forEach { variant ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(variant.name, color = Color.White)
+                                            Text(qtyText(variant.measureType, variant.amount), color = Muted, fontSize = 12.sp)
+                                        }
+                                    },
+                                    onClick = {
+                                        setVariant(d.id, variant.id)
+                                        variantMenuExpanded = false
+                                    },
+                                    trailingIcon = {
+                                        if (chosen?.id == variant.id) Text("✓", color = Accent)
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
                 // Cada plato puede alimentar a un subconjunto del comedor.
                 if (checked) {
@@ -493,15 +545,6 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
                             label = { Text("Personas", fontSize = 10.sp) 
                             }
                         )
-                    }
-                }
-                // Plato con variantes: se muestran todas y se elige una sola
-                if (checked && d.variants.isNotEmpty()) {
-                    Column(Modifier.padding(start = 34.dp, bottom = 4.dp)) {
-                        VariantOption(d.name, qtyText(d.measureType, d.grams), selected = chosen == null) { setVariant(d.id, null) }
-                        d.variants.forEach { v ->
-                            VariantOption(v.name, qtyText(v.measureType, v.amount), selected = chosen?.id == v.id) { setVariant(d.id, v.id) }
-                        }
                     }
                 }
             }
