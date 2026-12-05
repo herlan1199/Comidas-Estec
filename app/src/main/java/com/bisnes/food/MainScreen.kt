@@ -30,10 +30,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,9 +48,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,6 +69,29 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import java.util.UUID
 
 private val BgColor = Color(0xFF0B1118)
@@ -114,20 +135,16 @@ fun MainScreen(store: AppStore) {
 
 @Composable
 private fun MainFlow(store: AppStore, onOpenBackup: () -> Unit) {
-    val context = LocalContext.current
     var selectedSection by remember { mutableIntStateOf(0) }
     var results by remember { mutableStateOf<List<ComedorResult>?>(null) }
-    var menuExpanded by remember { mutableStateOf(false) }
-    var showAbout by remember { mutableStateOf(false) }
     var editingMenu by remember { mutableStateOf(false) }
     var resultsDate by remember { mutableStateOf<Long?>(null) }
     // Tras el splash: si no hay menú de hoy, se pide primero el menú del día.
     val needsMenu = store.needsMenu()
 
-    BackHandler(enabled = editingMenu || showAbout || results != null || selectedSection != 0) {
+    BackHandler(enabled = editingMenu || results != null || selectedSection != 0) {
         when {
             editingMenu -> editingMenu = false
-            showAbout -> showAbout = false
             results != null -> { results = null; resultsDate = null }
             else -> selectedSection = 0
         }
@@ -139,7 +156,6 @@ private fun MainFlow(store: AppStore, onOpenBackup: () -> Unit) {
             isFirst = needsMenu,
             onDone = { editingMenu = false }
         )
-        showAbout -> AboutDeveloperScreen()
         results != null -> ResultsScreen(results!!, date = resultsDate, onBack = { results = null; resultsDate = null })
         else -> Scaffold(
             containerColor = BgColor,
@@ -154,58 +170,20 @@ private fun MainFlow(store: AppStore, onOpenBackup: () -> Unit) {
                             when (selectedSection) {
                                 0 -> "Gestión de comedores"
                                 1 -> "Catálogo de platos"
-                                else -> "Historial de pedidos"
+                                2 -> "Historial de pedidos"
+                                else -> "Sobre el desarrollador"
                             },
                             color = Muted, fontSize = 12.sp
                         )
                     }
-                    Box {
-                        IconButton(onClick = { menuExpanded = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "Abrir menú", tint = Accent)
-                        }
-                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, modifier = Modifier.background(SurfaceAlt)) {
-                            if (!BackupFile.hasAccess(context)) {
-                                DropdownMenuItem(text = { Text("💾  Activar respaldo de platos", color = Color.White) }, onClick = { menuExpanded = false; onOpenBackup() })
-                            }
-                            DropdownMenuItem(text = { Text("📋  Menú del día", color = Color.White) }, onClick = { menuExpanded = false; editingMenu = true })
-                            DropdownMenuItem(text = { Text("🕘  Historial de pedidos", color = Color.White) }, onClick = { menuExpanded = false; selectedSection = 2 })
-                            DropdownMenuItem(text = { Text("🍲  Platos", color = Color.White) }, onClick = { selectedSection = 1; menuExpanded = false })
-                            DropdownMenuItem(text = { Text("ⓘ  Sobre el desarrollador", color = Color.White) }, onClick = { menuExpanded = false; showAbout = true })
-                        }
-                    }
                 }
             },
             bottomBar = {
-                val navColors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = Color(0xFF06251D),
-                    selectedTextColor = Accent,
-                    indicatorColor = Accent,
-                    unselectedIconColor = Muted,
-                    unselectedTextColor = Muted
+                CurvedNavBar(
+                    items = NavEntries,
+                    selected = selectedSection,
+                    onSelect = { selectedSection = it }
                 )
-                NavigationBar(containerColor = SurfaceColor, contentColor = Accent) {
-                    NavigationBarItem(
-                        selected = selectedSection == 0,
-                        onClick = { selectedSection = 0 },
-                        icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                        label = { Text("Comedores") },
-                        colors = navColors
-                    )
-                    NavigationBarItem(
-                        selected = selectedSection == 1,
-                        onClick = { selectedSection = 1 },
-                        icon = { Icon(Icons.Default.Restaurant, contentDescription = null) },
-                        label = { Text("Platos") },
-                        colors = navColors
-                    )
-                    NavigationBarItem(
-                        selected = selectedSection == 2,
-                        onClick = { selectedSection = 2 },
-                        icon = { Icon(Icons.Default.History, contentDescription = null) },
-                        label = { Text("Historial") },
-                        colors = navColors
-                    )
-                }
             }
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
@@ -217,11 +195,12 @@ private fun MainFlow(store: AppStore, onOpenBackup: () -> Unit) {
                         resultsDate = null
                         results = calculated
                     }
-                    1 -> PlatosTab(store)
-                    else -> HistoryScreen(
+                    1 -> PlatosTab(store, onOpenBackup)
+                    2 -> HistoryScreen(
                         store = store,
                         onOpen = { order -> resultsDate = order.timestamp; results = order.results }
                     )
+                    else -> AboutDeveloperScreen()
                 }
             }
         }
@@ -231,10 +210,7 @@ private fun MainFlow(store: AppStore, onOpenBackup: () -> Unit) {
 @Composable
 private fun AboutDeveloperScreen() {
     val context = LocalContext.current
-    Column(Modifier.fillMaxSize().background(BgColor)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Sobre el desarrollador", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        }
+    Column(Modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().background(SurfaceColor, RoundedCornerShape(26.dp)).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -287,6 +263,113 @@ private fun AboutDeveloperScreen() {
                 Text("«Las mejores ideas comienzan con ganas de crear»", color = Accent, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 Text("Creado con dedicación por Herlan Avila Peña", color = Muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             }
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/*  BARRA DE NAVEGACIÓN CURVA (círculo que salta al botón activo)      */
+/* ------------------------------------------------------------------ */
+
+private class NavEntry(val label: String, val icon: ImageVector)
+
+private val NavEntries = listOf(
+    NavEntry("Comedores", Icons.Outlined.Home),
+    NavEntry("Platos", Icons.Outlined.Restaurant),
+    NavEntry("Historial", Icons.Outlined.History),
+    NavEntry("Desarrollador", Icons.Outlined.Info)
+)
+
+private val NavBarColor = Color.White
+private val NavIconColor = Color(0xFF1A2230)
+private val NavCircleTop = Color(0xFF2EC79A)
+private val NavCircleBottom = Color(0xFF0E6B5A)
+
+@Composable
+private fun CurvedNavBar(items: List<NavEntry>, selected: Int, onSelect: (Int) -> Unit) {
+    val density = LocalDensity.current
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val topExtra = 22.dp      // espacio sobre la barra donde asoma el círculo
+    val barHeight = 64.dp
+    val circleSize = 50.dp
+    val notchHalf = 50.dp     // medio ancho de la curva
+    val notchDepth = 40.dp    // profundidad de la curva
+    val circleCenterY = 8.dp  // centro del círculo respecto al borde superior de la barra
+
+    BoxWithConstraints(Modifier.fillMaxWidth().height(topExtra + barHeight + bottomInset)) {
+        val widthPx = with(density) { maxWidth.toPx() }
+        val itemW = widthPx / items.size
+        val target = (selected + 0.5f) * itemW
+        val cx = remember(itemW) { Animatable(target) }   // posición horizontal de la curva
+        val scale = remember { Animatable(1f) }            // tamaño del círculo (0 = escondido)
+        var shown by remember { mutableIntStateOf(selected) } // botón que muestra el círculo
+
+        // Al cambiar de botón: el círculo se encoge, la curva se desliza y el círculo "salta" en el nuevo sitio.
+        LaunchedEffect(selected, itemW) {
+            if (shown == selected && abs(cx.value - target) < 1f) return@LaunchedEffect
+            coroutineScope {
+                val slide = launch { cx.animateTo(target, tween(420, easing = FastOutSlowInEasing)) }
+                scale.animateTo(0f, tween(150))
+                slide.join()
+                shown = selected
+                scale.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 380f))
+            }
+        }
+
+        val topPx = with(density) { topExtra.toPx() }
+        val halfPx = with(density) { notchHalf.toPx() }
+        val depthPx = with(density) { notchDepth.toPx() }
+        val circlePx = with(density) { circleSize.toPx() }
+        val circleCenterPx = with(density) { circleCenterY.toPx() }
+
+        // Fondo blanco con la curva
+        Canvas(Modifier.fillMaxSize()) {
+            val c = cx.value
+            val path = Path().apply {
+                moveTo(0f, topPx)
+                lineTo(c - halfPx, topPx)
+                cubicTo(c - halfPx * 0.4f, topPx, c - halfPx * 0.7f, topPx + depthPx, c, topPx + depthPx)
+                cubicTo(c + halfPx * 0.7f, topPx + depthPx, c + halfPx * 0.4f, topPx, c + halfPx, topPx)
+                lineTo(size.width, topPx)
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+            drawPath(path, NavBarColor)
+        }
+
+        // Iconos (el del botón activo se funde con el círculo)
+        Row(Modifier.padding(top = topExtra).height(barHeight).fillMaxWidth()) {
+            items.forEachIndexed { i, item ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(i) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = item.icon,
+                        contentDescription = item.label,
+                        tint = NavIconColor,
+                        modifier = Modifier.graphicsLayer {
+                            alpha = if (i == shown) 1f - scale.value.coerceIn(0f, 1f) else 1f
+                        }
+                    )
+                }
+            }
+        }
+
+        // Círculo con degradado
+        Box(
+            Modifier
+                .offset { IntOffset((cx.value - circlePx / 2).roundToInt(), (topPx + circleCenterPx - circlePx / 2).roundToInt()) }
+                .size(circleSize)
+                .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+                .background(Brush.linearGradient(listOf(NavCircleTop, NavCircleBottom)), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(items[shown].icon, contentDescription = null, tint = Color.White)
         }
     }
 }
@@ -955,7 +1038,8 @@ private fun MenuSetupScreen(store: AppStore, isFirst: Boolean, onDone: () -> Uni
 /* ------------------------------------------------------------------ */
 
 @Composable
-private fun PlatosTab(store: AppStore) {
+private fun PlatosTab(store: AppStore, onOpenBackup: () -> Unit) {
+    val context = LocalContext.current
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Dish?>(null) }
     var toDelete by remember { mutableStateOf<Dish?>(null) }
@@ -966,6 +1050,14 @@ private fun PlatosTab(store: AppStore) {
             fontSize = 13.sp, color = Muted,
             modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
         )
+        if (!BackupFile.hasAccess(context)) {
+            OutlinedButton(
+                onClick = onOpenBackup,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Accent)
+            ) { Text("💾  Activar respaldo de platos", fontWeight = FontWeight.Bold) }
+        }
         LazyColumn(
             Modifier.weight(1f),
             contentPadding = PaddingValues(16.dp),
