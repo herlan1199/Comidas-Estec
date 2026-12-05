@@ -73,8 +73,8 @@ object PdfExport {
             canvas.drawText("${result.name.take(18)} - ${result.comensales}", xPositions[0] + 8f, y + 19f, bold)
             products.forEachIndexed { pIndex, product ->
                 val item = result.lines.firstOrNull { it.dishName == product }
-                val value = item?.let { fmtQuantity(it.totalGrams, it.measureType) } ?: "—"
-                canvas.drawText(value.take(12), xPositions[pIndex + 1] + 8f, y + 19f, body)
+                val value = item?.let { "${fmtQuantity(it.totalGrams, it.measureType)} · ${it.people} pers." } ?: "—"
+                canvas.drawText(value.take(18), xPositions[pIndex + 1] + 8f, y + 19f, body)
             }
             canvas.drawLine(MARGIN, y + rowH, MARGIN + totalWidth, y + rowH, line)
             y += rowH

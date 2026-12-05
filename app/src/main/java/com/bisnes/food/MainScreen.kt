@@ -402,7 +402,7 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
     fun setSelection(ids: Set<String>) {
         // Se conserva el orden del menú; al quitar un plato se olvida su variante.
         val order = menu.filter { it.id in ids }.map { it.id }
-        store.updateComedor(c.copy(dishIds = order, variantByDish = c.variantByDish.filterKeys { it in order }))
+        store.updateComedor(c.copy(dishIds = order, variantByDish = c.variantByDish.filterKeys { it in order }, peopleByDish = c.peopleByDish.filterKeys { it in order }))
     }
 
     // Solo una opción por plato: la cantidad normal (null) o una de sus variantes.
@@ -469,6 +469,31 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
                         color = if (chosen != null || amount == 0.0) Accent else Color.Gray,
                         fontSize = 14.sp
                     )
+                }
+                // Cada plato puede alimentar a un subconjunto del comedor.
+                if (checked) {
+                    val assignedPeople = (c.peopleByDish[d.id] ?: c.comensales).coerceIn(0, c.comensales.coerceAtLeast(0))
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 42.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("Comensales para ${d.name}", modifier = Modifier.weight(1f), fontSize = 12.sp, color = Muted)
+                        OutlinedTextField(
+                            value = assignedPeople.toString(),
+                            onValueChange = { raw ->
+                                val count = raw.filter(Char::isDigit).take(6).toIntOrNull() ?: 0
+                                val overrides = if (count == c.comensales) c.peopleByDish - d.id
+                                    else c.peopleByDish + (d.id to count)
+                                store.updateComedor(c.copy(peopleByDish = overrides))
+                            },
+                            modifier = Modifier.width(88.dp),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            label = { Text("Personas", fontSize = 10.sp) 
+                            }
+                        )
+                    }
                 }
                 // Plato con variantes: se muestran todas y se elige una sola
                 if (checked && d.variants.isNotEmpty()) {
@@ -1056,7 +1081,7 @@ private fun ResultsScreen(results: List<ComedorResult>, date: Long? = null, onBa
                                     Text(l.dishName, fontWeight = FontWeight.Medium)
                                     Text(
                                         text = if (l.gramsPerPerson == 0.0) "⚠ sin cantidad"
-                                        else "${fmtQuantity(l.gramsPerPerson, l.measureType)} × ${r.comensales}" +
+                                        else "${fmtQuantity(l.gramsPerPerson, l.measureType)} × ${l.people}" +
                                                 (l.variant?.let { " · $it" } ?: ""),
                                         fontSize = 13.sp,
                                         color = if (l.gramsPerPerson == 0.0 || l.variant != null) Accent else Color.Gray

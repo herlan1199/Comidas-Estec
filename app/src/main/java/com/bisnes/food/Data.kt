@@ -52,7 +52,9 @@ data class Comedor(
     val dishIds: List<String> = emptyList(),
     /** Variante elegida por plato (dishId -> variantId). Sin entrada = cantidad normal del plato. */
     val variantByDish: Map<String, String> = emptyMap(),
-    val recipeIds: List<String> = emptyList()
+    val recipeIds: List<String> = emptyList(),
+    /** Sobrescrituras de comensales por plato. Si no existe, se usa el total del comedor. */
+    val peopleByDish: Map<String, Int> = emptyMap()
 )
 
 data class ResultLine(
@@ -60,7 +62,9 @@ data class ResultLine(
     val gramsPerPerson: Double,
     val totalGrams: Double,
     val variant: String? = null,
-    val measureType: MeasureType = MeasureType.WEIGHT
+    val measureType: MeasureType = MeasureType.WEIGHT,
+    /** Comensales que consumen este plato; 0 indica dato antiguo/no especificado. */
+    val people: Int = 0
 )
 
 data class ComedorResult(val name: String, val comensales: Int, val lines: List<ResultLine>)
@@ -232,7 +236,8 @@ class AppStore(context: Context) {
                     comensales = o.getInt("comensales"),
                     dishIds = dishIds,
                     variantByDish = vmap,
-                    recipeIds = runCatching { val ra = o.getJSONArray("recipeIds"); List(ra.length()) { ra.getString(it) } }.getOrDefault(emptyList())
+                    recipeIds = runCatching { val ra = o.getJSONArray("recipeIds"); List(ra.length()) { ra.getString(it) } }.getOrDefault(emptyList()),
+                    peopleByDish = runCatching { val po = o.getJSONObject("peopleByDish"); buildMap { po.keys().forEach { key -> put(key, po.getInt(key)) } } }.getOrDefault(emptyMap())
                 )
             )
         }
@@ -256,7 +261,7 @@ class AppStore(context: Context) {
             ca.put(
                 JSONObject().put("id", c.id).put("name", c.name).put("comensales", c.comensales)
                     .put("dishIds", JSONArray(c.dishIds)).put("variants", JSONObject(c.variantByDish))
-                    .put("recipeIds", JSONArray(c.recipeIds))
+                    .put("recipeIds", JSONArray(c.recipeIds)).put("peopleByDish", JSONObject(c.peopleByDish))
             )
         }
         val ra = JSONArray()
@@ -357,7 +362,7 @@ class AppStore(context: Context) {
             r.lines.forEach { l ->
                 la.put(
                     JSONObject().put("dish", l.dishName).put("per", l.gramsPerPerson).put("total", l.totalGrams)
-                        .put("variant", l.variant).put("type", l.measureType.name)
+                        .put("variant", l.variant).put("type", l.measureType.name).put("people", l.people)
                 )
             }
             ra.put(JSONObject().put("name", r.name).put("comensales", r.comensales).put("lines", la))
@@ -380,7 +385,8 @@ class AppStore(context: Context) {
                         gramsPerPerson = l.getDouble("per"),
                         totalGrams = l.getDouble("total"),
                         variant = l.optString("variant", "").takeIf { it.isNotBlank() },
-                        measureType = runCatching { MeasureType.valueOf(l.getString("type")) }.getOrDefault(MeasureType.WEIGHT)
+                        measureType = runCatching { MeasureType.valueOf(l.getString("type")) }.getOrDefault(MeasureType.WEIGHT),
+                        people = l.optInt("people", r.getInt("comensales"))
                     )
                 }
             )
@@ -428,7 +434,7 @@ class AppStore(context: Context) {
 
     /** Hay al menos un comedor con comensales y un plato con cantidad. */
     fun hasCalculableData(): Boolean = comedores.any { c ->
-        c.comensales > 0 && c.dishIds.mapNotNull { dish(it) }.any { d -> (chosenVariant(c, d)?.amount ?: d.grams) > 0.0 }
+        c.dishIds.mapNotNull { dish(it) }.any { d -> (c.peopleByDish[d.id] ?: c.comensales) > 0 && (chosenVariant(c, d)?.amount ?: d.grams) > 0.0 }
     }
 
     private fun namesList(names: List<String>): String {
@@ -475,7 +481,8 @@ class AppStore(context: Context) {
             val variant = c.variantByDish[d.id]?.let { vid -> d.variants.firstOrNull { it.id == vid } }
             val amount = variant?.amount ?: d.grams
             val type = variant?.measureType ?: d.measureType
-            expanded.add(ResultLine(d.name, amount, amount * c.comensales, variant?.name, type))
+            val people = (c.peopleByDish[d.id] ?: c.comensales).coerceIn(0, c.comensales.coerceAtLeast(0))
+            expanded.add(ResultLine(d.name, amount, amount * people, variant?.name, type, people))
         }
         val merged = expanded.groupBy { it.dishName to it.measureType }.map { (_, same) ->
             same.first().copy(
@@ -504,7 +511,7 @@ fun buildShareText(results: List<ComedorResult>): String = buildString {
         appendLine("${r.name} — ${r.comensales} comensales")
         r.lines.forEach { l ->
             val extra = l.variant?.let { " ($it)" } ?: ""
-            appendLine("  • ${l.dishName}: ${fmtQuantity(l.totalGrams, l.measureType)} (${fmtQuantity(l.gramsPerPerson, l.measureType)} por comensal × ${r.comensales})$extra")
+            appendLine("  • ${l.dishName}: ${fmtQuantity(l.totalGrams, l.measureType)} (${fmtQuantity(l.gramsPerPerson, l.measureType)} por comensal × ${l.people})$extra")
         }
         appendLine()
     }

@@ -85,3 +85,7 @@ La primera columna de la tabla une comedor y comensales: «Comedor 1 - 296». De
 - **Historial:** cada vez que se pulsa *Calcular* el pedido se guarda con su fecha y hora (hasta los últimos 50; si el pedido es idéntico al último solo se actualiza la fecha). Se abre desde ⋮ → «Historial de pedidos»; al tocar uno se ve el resultado con las opciones Texto, PDF e Imprimir (el PDF lleva la fecha original del pedido). Cada pedido se puede eliminar. El historial queda en el almacenamiento interno de la app (no va en el respaldo `platos.json`).
 - **Bloqueos:** al pulsar *Calcular*, si algún comedor no tiene comensales o no tiene platos marcados, **no se calcula**: un diálogo indica cuáles son y hay que completarlos o eliminarlos.
 - **Avisos:** si todo lo anterior está en orden, se revisa si hay platos marcados sin cantidad o platos repetidos en el menú. Se muestran en un diálogo con «Revisar» o «Calcular de todas formas».
+
+## Distribución de comensales por plato
+
+Cada plato seleccionado dentro de un comedor permite indicar cuántas personas lo consumirán. Si no se modifica el campo, se utiliza automáticamente el total de comensales del comedor. Los cálculos, el historial, el texto para compartir y el PDF conservan la cantidad asignada a cada plato. Los comedores y pedidos anteriores siguen siendo compatibles: los datos antiguos se interpretan usando el total general del comedor.
