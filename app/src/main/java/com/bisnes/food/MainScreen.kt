@@ -76,10 +76,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Brush
@@ -135,7 +132,8 @@ fun MainScreen(store: AppStore) {
 
 @Composable
 private fun MainFlow(store: AppStore, onOpenBackup: () -> Unit) {
-    var selectedSection by remember { mutableIntStateOf(0) }
+    var selectedSection by remember { mutableIntStateOf(0) }   // botón marcado en la barra
+    var contentSection by remember { mutableIntStateOf(0) }    // pantalla visible: cambia cuando termina la animación
     var results by remember { mutableStateOf<List<ComedorResult>?>(null) }
     var editingMenu by remember { mutableStateOf(false) }
     var resultsDate by remember { mutableStateOf<Long?>(null) }
@@ -167,7 +165,7 @@ private fun MainFlow(store: AppStore, onOpenBackup: () -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Text("COMIDAS ESTEC", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
                         Text(
-                            when (selectedSection) {
+                            when (contentSection) {
                                 0 -> "Gestión de comedores"
                                 1 -> "Catálogo de platos"
                                 2 -> "Historial de pedidos"
@@ -182,12 +180,13 @@ private fun MainFlow(store: AppStore, onOpenBackup: () -> Unit) {
                 CurvedNavBar(
                     items = NavEntries,
                     selected = selectedSection,
-                    onSelect = { selectedSection = it }
+                    onSelect = { selectedSection = it },
+                    onArrived = { contentSection = it }
                 )
             }
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
-                when (selectedSection) {
+                when (contentSection) {
                     0 -> ComedoresTab(store, onEditMenu = { editingMenu = true }) {
                         // Cada cálculo queda guardado en el historial
                         val calculated = store.calculate()
@@ -286,9 +285,8 @@ private val NavCircleTop = Color(0xFF2EC79A)
 private val NavCircleBottom = Color(0xFF0E6B5A)
 
 @Composable
-private fun CurvedNavBar(items: List<NavEntry>, selected: Int, onSelect: (Int) -> Unit) {
+private fun CurvedNavBar(items: List<NavEntry>, selected: Int, onSelect: (Int) -> Unit, onArrived: (Int) -> Unit) {
     val density = LocalDensity.current
-    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val topExtra = 22.dp      // espacio sobre la barra donde asoma el círculo
     val barHeight = 64.dp
     val circleSize = 50.dp
@@ -296,7 +294,7 @@ private fun CurvedNavBar(items: List<NavEntry>, selected: Int, onSelect: (Int) -
     val notchDepth = 40.dp    // profundidad de la curva
     val circleCenterY = 8.dp  // centro del círculo respecto al borde superior de la barra
 
-    BoxWithConstraints(Modifier.fillMaxWidth().height(topExtra + barHeight + bottomInset)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(topExtra + barHeight)) {
         val widthPx = with(density) { maxWidth.toPx() }
         val itemW = widthPx / items.size
         val target = (selected + 0.5f) * itemW
@@ -312,6 +310,7 @@ private fun CurvedNavBar(items: List<NavEntry>, selected: Int, onSelect: (Int) -
                 scale.animateTo(0f, tween(150))
                 slide.join()
                 shown = selected
+                onArrived(selected) // la curva llegó: ahora sí se abre la pantalla
                 scale.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 380f))
             }
         }
