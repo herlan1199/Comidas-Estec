@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -44,6 +45,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -169,6 +172,28 @@ private fun MainFlow(store: AppStore, onOpenBackup: () -> Unit) {
                         }
                     }
                 }
+            },
+            bottomBar = {
+                NavigationBar(containerColor = SurfaceColor, contentColor = Accent) {
+                    NavigationBarItem(
+                        selected = selectedSection == 0 && !showHistory,
+                        onClick = { selectedSection = 0; showHistory = false },
+                        icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                        label = { Text("Comedores") }
+                    )
+                    NavigationBarItem(
+                        selected = selectedSection == 1,
+                        onClick = { selectedSection = 1; showHistory = false },
+                        icon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                        label = { Text("Platos") }
+                    )
+                    NavigationBarItem(
+                        selected = showHistory,
+                        onClick = { showHistory = true },
+                        icon = { Icon(Icons.Default.MoreVert, contentDescription = null) },
+                        label = { Text("Historial") }
+                    )
+                }
             }
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
@@ -271,7 +296,7 @@ private fun ComedoresTab(store: AppStore, onEditMenu: () -> Unit, onCalculate: (
     var blockers by remember { mutableStateOf<List<String>?>(null) }
     Column(Modifier.fillMaxSize()) {
         Text(
-            "Comedores",
+            "Tus comedores",
             fontSize = 24.sp,
             color = Color.White,
             fontWeight = FontWeight.Bold,
@@ -282,6 +307,22 @@ private fun ComedoresTab(store: AppStore, onEditMenu: () -> Unit, onCalculate: (
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = SurfaceAlt), shape = RoundedCornerShape(18.dp)) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text("COMEDORES", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text(store.comedores.size.toString(), color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = SurfaceAlt), shape = RoundedCornerShape(18.dp)) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text("COMENSALES", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text(store.comedores.sumOf { it.comensales }.toString(), color = Accent, fontSize = 25.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                }
+            }
             item { MenuSummaryCard(store, onEditMenu) }
             items(store.comedores, key = { it.id }) { c -> ComedorCard(c, store) }
             if (store.comedores.isEmpty()) {
@@ -365,7 +406,11 @@ private fun MenuSummaryCard(store: AppStore, onEditMenu: () -> Unit) {
                 }
                 TextButton(onClick = onEditMenu) { Text("Editar menú", color = Accent, fontWeight = FontWeight.Bold) }
             }
-            Text(menu.joinToString(" · ") { it.name }, color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+            if (menu.isEmpty()) {
+                Text("Todavía no has seleccionado platos para el menú.", color = Muted, fontSize = 13.sp)
+            } else {
+                Text(menu.joinToString("   •   ") { it.name }, color = Color.White.copy(alpha = .88f), fontSize = 13.sp, lineHeight = 21.sp)
+            }
         }
     }
 }
@@ -462,8 +507,18 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
                     Checkbox(checked = checked, onCheckedChange = null)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                        Text(d.name, fontWeight = FontWeight.Medium)
-                        if (checked && chosen != null) Text(chosen.name, fontSize = 12.sp, color = Accent)
+                        Text(d.name, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        if (checked) {
+                            Text(
+                                chosen?.name ?: "Cantidad normal",
+                                fontSize = 11.sp,
+                                color = Accent,
+                                modifier = Modifier
+                                    .padding(top = 3.dp)
+                                    .background(Accent.copy(alpha = .10f), RoundedCornerShape(20.dp))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
                     Text(
                         text = if (amount == 0.0) "⚠ sin cantidad" else qtyText(type, amount),
@@ -739,7 +794,7 @@ private fun MenuSetupScreen(store: AppStore, isFirst: Boolean, onDone: () -> Uni
             }
         }
         Text(
-            if (isFirst) "Marca los platos del menú de hoy. Después podrás agregar los comedores y elegir qué lleva cada uno."
+            if (isFirst) "Selecciona los platos en el orden en que quieres que aparezcan en los resultados y en el PDF. Después podrás agregar los comedores y elegir qué lleva cada uno."
             else "Marca los platos disponibles hoy. Si quitas uno, se quitará también de los comedores que lo llevaban.",
             color = Muted, fontSize = 13.sp, lineHeight = 19.sp,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
@@ -783,7 +838,7 @@ private fun MenuSetupScreen(store: AppStore, isFirst: Boolean, onDone: () -> Uni
         }
         Button(
             onClick = {
-                store.setMenu(store.dishes.map { it.id }.filter { it in selected })
+                store.setMenu(selected.toList())
                 onDone()
             },
             enabled = selected.isNotEmpty(),
@@ -1103,8 +1158,19 @@ private fun ResultsScreen(results: List<ComedorResult>, date: Long? = null, onBa
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (date != null) {
-                item { Text("Pedido guardado · ${fmtDateTime(date)}", color = Muted, fontSize = 13.sp) }
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = SurfaceAlt),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("RESUMEN DEL PEDIDO", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
+                        Text("${results.sumOf { it.comensales }} comensales", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
+                        Text("${results.size} comedores  ·  ${totals.size} alimentos diferentes", color = Muted, fontSize = 13.sp)
+                        if (date != null) Text("Guardado · ${fmtDateTime(date)}", color = Muted, fontSize = 11.sp)
+                    }
+                }
             }
             items(results) { r ->
                 Card(
