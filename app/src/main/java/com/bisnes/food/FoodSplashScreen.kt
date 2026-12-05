@@ -525,9 +525,9 @@ private fun reportOf(usable: List<ComedorResult>): SplashReport {
 
 /** Pedido de ejemplo (cantidades por comensal × comensales) para cuando aún no hay datos. */
 private fun sampleSplashResults(): List<ComedorResult> {
-    fun w(name: String, perPerson: Double, n: Int, extra: Boolean = false) =
-        ResultLine(name, perPerson, perPerson * n, extra, MeasureType.WEIGHT)
-    fun u(name: String, n: Int) = ResultLine(name, 1.0, n.toDouble(), false, MeasureType.UNIT)
+    fun w(name: String, perPerson: Double, n: Int, variant: String? = null) =
+        ResultLine(name, perPerson, perPerson * n, variant, MeasureType.WEIGHT)
+    fun u(name: String, n: Int) = ResultLine(name, 1.0, n.toDouble(), null, MeasureType.UNIT)
 
     val arroz = "Arroz blanco"; val potaje = "Potaje colorado"; val cerdo = "Cerdo asado"
     val ensalada = "Ensalada de Col"; val malanga = "Malanga hervida"
@@ -538,7 +538,7 @@ private fun sampleSplashResults(): List<ComedorResult> {
         ComedorResult("Fertilizantes", 17, listOf(w(arroz, 230.0, 17), w(potaje, 240.0, 17), u(cerdo, 17), w(ensalada, 68.0, 17))),
         ComedorResult("Cocina", 26, listOf(w(arroz, 230.0, 26), w(potaje, 240.0, 26), w(ensalada, 68.0, 26), w(malanga, 90.0, 26))),
         ComedorResult("Cece", 7, listOf(w(arroz, 230.0, 7), w(potaje, 240.0, 7), w(malanga, 90.0, 7))),
-        ComedorResult("Charola", 38, listOf(w(arroz, 360.0, 38, extra = true), w(potaje, 240.0, 38), u(cerdo, 38), w(ensalada, 68.0, 38), w(malanga, 90.0, 38)))
+        ComedorResult("Charola", 38, listOf(w(arroz, 360.0, 38, variant = "Arroz blanco extra"), w(potaje, 240.0, 38), u(cerdo, 38), w(ensalada, 68.0, 38), w(malanga, 90.0, 38)))
     )
 }
 

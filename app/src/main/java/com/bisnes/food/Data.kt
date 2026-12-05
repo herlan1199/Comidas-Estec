@@ -14,14 +14,20 @@ import java.util.UUID
 
 enum class MeasureType { WEIGHT, UNIT }
 
-/** Producto/plato: la cantidad por comensal puede expresarse en gramos o unidades. */
+/** Variante de un plato: otra cantidad por comensal (p. ej. "Arroz blanco extra" 360 g). */
+data class DishVariant(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val amount: Double
+)
+
+/** Plato: la cantidad por comensal puede expresarse en gramos o unidades. Puede tener variantes. */
 data class Dish(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
     val grams: Double,
-    val isRice: Boolean = false,
-    val extraGrams: Double = 360.0, // norma extra (solo se usa si isRice)
-    val measureType: MeasureType = MeasureType.WEIGHT
+    val measureType: MeasureType = MeasureType.WEIGHT,
+    val variants: List<DishVariant> = emptyList()
 )
 
 data class RecipeIngredient(
@@ -40,7 +46,8 @@ data class Comedor(
     val name: String = "",
     val comensales: Int = 0,
     val dishIds: List<String> = emptyList(),
-    val extraRice: Boolean = false,
+    /** Variante elegida por plato (dishId -> variantId). Sin entrada = cantidad normal del plato. */
+    val variantByDish: Map<String, String> = emptyMap(),
     val recipeIds: List<String> = emptyList()
 )
 
@@ -48,7 +55,7 @@ data class ResultLine(
     val dishName: String,
     val gramsPerPerson: Double,
     val totalGrams: Double,
-    val extra: Boolean,
+    val variant: String? = null,
     val measureType: MeasureType = MeasureType.WEIGHT
 )
 
@@ -106,30 +113,43 @@ class AppStore(context: Context) {
 
     /* ---------- Respaldo de platos en archivo ---------- */
 
+    private fun dishToJson(d: Dish): JSONObject {
+        val va = JSONArray()
+        d.variants.forEach { va.put(JSONObject().put("id", it.id).put("name", it.name).put("amount", it.amount)) }
+        return JSONObject().put("id", d.id).put("name", d.name).put("grams", d.grams)
+            .put("measureType", d.measureType.name).put("variants", va)
+    }
+
+    private fun dishFromJson(o: JSONObject): Dish {
+        val id = o.getString("id")
+        val name = o.getString("name")
+        // Solo variantes agregadas a mano. Se descartan las "<plato> extra" que creó la migración
+        // automática anterior (id "<plato>-extra"); las manuales siempre tienen otro id.
+        val variants = if (o.has("variants")) {
+            val va = o.getJSONArray("variants")
+            List(va.length()) { i ->
+                val v = va.getJSONObject(i)
+                DishVariant(v.getString("id"), v.getString("name"), v.getDouble("amount"))
+            }.filter { it.id != "$id-extra" }
+        } else emptyList()
+        return Dish(
+            id = id,
+            name = name,
+            grams = o.getDouble("grams"),
+            measureType = runCatching { MeasureType.valueOf(o.optString("measureType", "WEIGHT")) }.getOrDefault(MeasureType.WEIGHT),
+            variants = variants
+        )
+    }
+
     private fun dishesJson(): String {
         val da = JSONArray()
-        dishes.forEach {
-            da.put(
-                JSONObject().put("id", it.id).put("name", it.name).put("grams", it.grams)
-                    .put("rice", it.isRice).put("extra", it.extraGrams).put("measureType", it.measureType.name)
-            )
-        }
-        return JSONObject().put("app", "ComidasEstec").put("version", 1).put("dishes", da).toString(2)
+        dishes.forEach { da.put(dishToJson(it)) }
+        return JSONObject().put("app", "ComidasEstec").put("version", 2).put("dishes", da).toString(2)
     }
 
     private fun parseDishes(text: String): List<Dish>? = runCatching {
         val da = JSONObject(text).getJSONArray("dishes")
-        List(da.length()) { i ->
-            val o = da.getJSONObject(i)
-            Dish(
-                id = o.getString("id"),
-                name = o.getString("name"),
-                grams = o.getDouble("grams"),
-                isRice = o.optBoolean("rice", false),
-                extraGrams = o.optDouble("extra", 360.0),
-                measureType = runCatching { MeasureType.valueOf(o.optString("measureType", "WEIGHT")) }.getOrDefault(MeasureType.WEIGHT)
-            )
-        }
+        List(da.length()) { i -> dishFromJson(da.getJSONObject(i)) }
     }.getOrNull()
 
     /** Escribe el archivo solo si hay acceso y los platos cambiaron desde la última vez. */
@@ -169,30 +189,21 @@ class AppStore(context: Context) {
         for (i in 0 until ma.length()) menuIds.add(ma.getString(i))
         menuDate = prefs.getString("menuDate", "") ?: ""
         val da = JSONArray(prefs.getString("dishes", "[]"))
-        for (i in 0 until da.length()) {
-            val o = da.getJSONObject(i)
-            dishes.add(
-                Dish(
-                    id = o.getString("id"),
-                    name = o.getString("name"),
-                    grams = o.getDouble("grams"),
-                    isRice = o.getBoolean("rice"),
-                    extraGrams = o.getDouble("extra"),
-                    measureType = runCatching { MeasureType.valueOf(o.optString("measureType", "WEIGHT")) }.getOrDefault(MeasureType.WEIGHT)
-                )
-            )
-        }
+        for (i in 0 until da.length()) dishes.add(dishFromJson(da.getJSONObject(i)))
         val ca = JSONArray(prefs.getString("comedores", "[]"))
         for (i in 0 until ca.length()) {
             val o = ca.getJSONObject(i)
             val ids = o.getJSONArray("dishIds")
+            val dishIds = List(ids.length()) { ids.getString(it) }
+            val vmap = mutableMapOf<String, String>()
+            o.optJSONObject("variants")?.let { vo -> vo.keys().forEach { k -> vmap[k] = vo.getString(k) } }
             comedores.add(
                 Comedor(
                     id = o.getString("id"),
                     name = o.getString("name"),
                     comensales = o.getInt("comensales"),
-                    dishIds = List(ids.length()) { ids.getString(it) },
-                    extraRice = o.optBoolean("extraRice", false),
+                    dishIds = dishIds,
+                    variantByDish = vmap,
                     recipeIds = runCatching { val ra = o.getJSONArray("recipeIds"); List(ra.length()) { ra.getString(it) } }.getOrDefault(emptyList())
                 )
             )
@@ -211,17 +222,12 @@ class AppStore(context: Context) {
 
     private fun save() {
         val da = JSONArray()
-        dishes.forEach {
-            da.put(
-                JSONObject().put("id", it.id).put("name", it.name).put("grams", it.grams)
-                    .put("rice", it.isRice).put("extra", it.extraGrams).put("measureType", it.measureType.name)
-            )
-        }
+        dishes.forEach { da.put(dishToJson(it)) }
         val ca = JSONArray()
         comedores.forEach { c ->
             ca.put(
                 JSONObject().put("id", c.id).put("name", c.name).put("comensales", c.comensales)
-                    .put("dishIds", JSONArray(c.dishIds)).put("extraRice", c.extraRice)
+                    .put("dishIds", JSONArray(c.dishIds)).put("variants", JSONObject(c.variantByDish))
                     .put("recipeIds", JSONArray(c.recipeIds))
             )
         }
@@ -249,6 +255,13 @@ class AppStore(context: Context) {
         val i = dishes.indexOfFirst { it.id == d.id }
         if (i >= 0) {
             dishes[i] = d
+            // Si se borró una variante que algún comedor tenía elegida, vuelve a la cantidad normal.
+            val valid = d.variants.map { it.id }.toSet()
+            for (k in comedores.indices) {
+                val c = comedores[k]
+                val chosen = c.variantByDish[d.id]
+                if (chosen != null && chosen !in valid) comedores[k] = c.copy(variantByDish = c.variantByDish - d.id)
+            }
             save()
         }
     }
@@ -259,7 +272,9 @@ class AppStore(context: Context) {
         for (i in recipes.indices) recipes[i] = recipes[i].copy(ingredients = recipes[i].ingredients.filterNot { it.dishId == id })
         for (i in comedores.indices) {
             val c = comedores[i]
-            if (id in c.dishIds) comedores[i] = c.copy(dishIds = c.dishIds - id)
+            if (id in c.dishIds || id in c.variantByDish) {
+                comedores[i] = c.copy(dishIds = c.dishIds - id, variantByDish = c.variantByDish - id)
+            }
         }
         save()
     }
@@ -275,7 +290,7 @@ class AppStore(context: Context) {
         for (i in comedores.indices) {
             val c = comedores[i]
             val kept = c.dishIds.filter { it in menuIds }
-            if (kept != c.dishIds) comedores[i] = c.copy(dishIds = kept)
+            if (kept != c.dishIds) comedores[i] = c.copy(dishIds = kept, variantByDish = c.variantByDish.filterKeys { it in kept })
         }
         save()
     }
@@ -310,15 +325,15 @@ class AppStore(context: Context) {
     fun calculate(): List<ComedorResult> = comedores.map { c ->
         val expanded = mutableListOf<ResultLine>()
         c.dishIds.mapNotNull { dish(it) }.forEach { d ->
-            val extra = c.extraRice && d.isRice
-            val amount = if (extra) d.extraGrams else d.grams
-            expanded.add(ResultLine(d.name, amount, amount * c.comensales, extra, d.measureType))
+            val variant = c.variantByDish[d.id]?.let { vid -> d.variants.firstOrNull { it.id == vid } }
+            val amount = variant?.amount ?: d.grams
+            expanded.add(ResultLine(d.name, amount, amount * c.comensales, variant?.name, d.measureType))
         }
         val merged = expanded.groupBy { it.dishName to it.measureType }.map { (_, same) ->
             same.first().copy(
                 gramsPerPerson = same.sumOf { it.gramsPerPerson },
                 totalGrams = same.sumOf { it.totalGrams },
-                extra = same.any { it.extra }
+                variant = same.firstNotNullOfOrNull { it.variant }
             )
         }
         ComedorResult(c.name.ifBlank { "Comedor" }, c.comensales, merged)
@@ -340,7 +355,7 @@ fun buildShareText(results: List<ComedorResult>): String = buildString {
     results.forEach { r ->
         appendLine("${r.name} — ${r.comensales} comensales")
         r.lines.forEach { l ->
-            val extra = if (l.extra) " (norma extra)" else ""
+            val extra = l.variant?.let { " ($it)" } ?: ""
             appendLine("  • ${l.dishName}: ${fmtQuantity(l.totalGrams, l.measureType)} (${fmtQuantity(l.gramsPerPerson, l.measureType)} por comensal × ${r.comensales})$extra")
         }
         appendLine()

@@ -69,3 +69,10 @@ La impresora del splash imprime una hoja entera con el mismo formato del PDF del
 3. **Con platos:** pantalla del menú del día → comedores con comensales → selección de platos del menú para cada comedor.
 
 Los platos se guardan también en `Documents/ComidasEstec/platos.json` (fuera de la carpeta privada de la app), por lo que no se borran al desinstalar. Al reinstalar y conceder el acceso, los platos se recuperan solos (se agregan los que falten por nombre). El archivo solo guarda platos; menú y comedores siguen en el almacenamiento interno de la app.
+
+## Variantes de platos (reemplazan la "norma extra de arroz")
+- Al registrar o editar un plato se elige si se controla **por peso** o **por unidades** y se le pueden agregar **variantes** (nombre + cantidad), p. ej. Arroz blanco 230 g con las variantes «Arroz blanco extra» 360 g, «Arroz blanco plus» 400 g y «Arroz Prime» 115 g.
+- En cada comedor, al marcar un plato con variantes se muestran sus opciones (la cantidad normal del plato y todas las variantes) y **solo se puede elegir una**. Sin elegir nada se usa la cantidad normal.
+- Los resultados y el texto para compartir indican la variante elegida; los totales suman por plato.
+- Los platos con variantes también van en el respaldo `Documents/ComidasEstec/platos.json`.
+- No hay variantes automáticas: solo aparecen las que agregas a mano. La antigua norma extra de arroz se eliminó y no se migra.

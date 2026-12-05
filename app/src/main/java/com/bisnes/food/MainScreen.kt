@@ -8,6 +8,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +42,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -311,14 +314,45 @@ private fun MenuSummaryCard(store: AppStore, onEditMenu: () -> Unit) {
     }
 }
 
+/** Texto con la cantidad por comensal del plato y cuántas variantes tiene. */
+private fun dishInfo(d: Dish): String {
+    if (d.grams == 0.0) return "⚠ Falta cantidad"
+    val base = if (d.measureType == MeasureType.UNIT) "${fmtNum(d.grams)} unidades por comensal" else "${fmtG(d.grams)} por comensal"
+    return when (d.variants.size) {
+        0 -> base
+        1 -> "$base · 1 variante"
+        else -> "$base · ${d.variants.size} variantes"
+    }
+}
+
+private fun qtyText(type: MeasureType, amount: Double): String =
+    if (type == MeasureType.WEIGHT) fmtG(amount) else "${fmtNum(amount)} ud."
+
+@Composable
+private fun VariantOption(label: String, qty: String, selected: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(selected = selected, onClick = null)
+        Spacer(Modifier.width(10.dp))
+        Text(label, Modifier.weight(1f).padding(vertical = 8.dp), fontSize = 14.sp)
+        Text(qty, color = if (selected) Accent else Color.Gray, fontSize = 13.sp)
+    }
+}
+
 @Composable
 private fun ComedorCard(c: Comedor, store: AppStore) {
     val menu = store.menuIds.mapNotNull { store.dish(it) }
     val selected = menu.filter { it.id in c.dishIds }
 
     fun setSelection(ids: Set<String>) {
-        // Se conserva el orden del menú.
-        store.updateComedor(c.copy(dishIds = menu.filter { it.id in ids }.map { it.id }))
+        // Se conserva el orden del menú; al quitar un plato se olvida su variante.
+        val order = menu.filter { it.id in ids }.map { it.id }
+        store.updateComedor(c.copy(dishIds = order, variantByDish = c.variantByDish.filterKeys { it in order }))
+    }
+
+    // Solo una opción por plato: la cantidad normal (null) o una de sus variantes.
+    fun setVariant(dishId: String, variantId: String?) {
+        val m = if (variantId == null) c.variantByDish - dishId else c.variantByDish + (dishId to variantId)
+        store.updateComedor(c.copy(variantByDish = m))
     }
 
     Card(
@@ -358,7 +392,8 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
 
             menu.forEach { d ->
                 val checked = d.id in c.dishIds
-                val extra = c.extraRice && d.isRice
+                val chosen = c.variantByDish[d.id]?.let { vid -> d.variants.firstOrNull { it.id == vid } }
+                val amount = chosen?.amount ?: d.grams
                 Row(
                     Modifier.fillMaxWidth().clickable {
                         val now = c.dishIds.toSet()
@@ -368,25 +403,24 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
                 ) {
                     Checkbox(checked = checked, onCheckedChange = null)
                     Spacer(Modifier.width(10.dp))
-                    Text(d.name, Modifier.weight(1f).padding(vertical = 10.dp), fontWeight = FontWeight.Medium)
+                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                        Text(d.name, fontWeight = FontWeight.Medium)
+                        if (checked && chosen != null) Text(chosen.name, fontSize = 12.sp, color = Accent)
+                    }
                     Text(
-                        text = if (d.grams == 0.0) "⚠ sin cantidad"
-                        else if (d.measureType == MeasureType.WEIGHT) fmtG(if (extra) d.extraGrams else d.grams) else "${fmtNum(d.grams)} ud.",
-                        color = if (extra || d.grams == 0.0) Accent else Color.Gray,
+                        text = if (amount == 0.0) "⚠ sin cantidad" else qtyText(d.measureType, amount),
+                        color = if (chosen != null || amount == 0.0) Accent else Color.Gray,
                         fontSize = 14.sp
                     )
                 }
-            }
-
-            // Norma extra: solo aparece si el comedor lleva algún arroz
-            val rice = selected.firstOrNull { it.isRice }
-            if (rice != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = c.extraRice,
-                        onCheckedChange = { store.updateComedor(c.copy(extraRice = it)) }
-                    )
-                    Text("Norma extra de arroz (${fmtG(rice.extraGrams)})")
+                // Plato con variantes: se muestran todas y se elige una sola
+                if (checked && d.variants.isNotEmpty()) {
+                    Column(Modifier.padding(start = 34.dp, bottom = 4.dp)) {
+                        VariantOption(d.name, qtyText(d.measureType, d.grams), selected = chosen == null) { setVariant(d.id, null) }
+                        d.variants.forEach { v ->
+                            VariantOption(v.name, qtyText(d.measureType, v.amount), selected = chosen?.id == v.id) { setVariant(d.id, v.id) }
+                        }
+                    }
                 }
             }
 
@@ -509,12 +543,7 @@ private fun DishesSetupScreen(store: AppStore, onContinue: () -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text(d.name, fontWeight = FontWeight.SemiBold, color = Color.White)
                             Text(
-                                when {
-                                    d.grams == 0.0 -> "⚠ Falta cantidad"
-                                    d.measureType == MeasureType.UNIT -> "${fmtNum(d.grams)} unidades por comensal"
-                                    d.isRice -> "${fmtG(d.grams)} por comensal · norma extra ${fmtG(d.extraGrams)}"
-                                    else -> "${fmtG(d.grams)} por comensal"
-                                },
+                                dishInfo(d),
                                 fontSize = 13.sp, color = if (d.grams == 0.0) Accent else Muted
                             )
                         }
@@ -608,11 +637,7 @@ private fun MenuSetupScreen(store: AppStore, isFirst: Boolean, onDone: () -> Uni
                         Column(Modifier.weight(1f)) {
                             Text(d.name, fontWeight = FontWeight.SemiBold, color = Color.White)
                             Text(
-                                when {
-                                    d.grams == 0.0 -> "⚠ Falta cantidad"
-                                    d.measureType == MeasureType.UNIT -> "${fmtNum(d.grams)} unidades por comensal"
-                                    else -> "${fmtG(d.grams)} por comensal"
-                                },
+                                dishInfo(d),
                                 fontSize = 13.sp, color = if (d.grams == 0.0) Accent else Muted
                             )
                         }
@@ -697,12 +722,7 @@ private fun PlatosTab(store: AppStore, onBack: () -> Unit) {
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(d.name, fontWeight = FontWeight.SemiBold, color = Color.White)
-                            val info = when {
-                                d.grams == 0.0 -> "⚠ Falta cantidad"
-                                d.measureType == MeasureType.UNIT -> "${fmtNum(d.grams)} unidades por comensal"
-                                d.isRice -> "${fmtG(d.grams)} por comensal · norma extra ${fmtG(d.extraGrams)}"
-                                else -> "${fmtG(d.grams)} por comensal"
-                            }
+                            val info = dishInfo(d)
                             Text(info, fontSize = 13.sp, color = if (d.grams == 0.0) Accent else Muted)
                         }
                         IconButton(onClick = { editing = d }) {
@@ -747,52 +767,79 @@ private fun PlatosTab(store: AppStore, onBack: () -> Unit) {
     }
 }
 
+private class VariantDraft(val id: String, name: String, amount: String) {
+    var name by mutableStateOf(name)
+    var amount by mutableStateOf(amount)
+}
+
 @Composable
 private fun DishDialog(initial: Dish?, onDismiss: () -> Unit, onSave: (Dish) -> Unit) {
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var grams by remember { mutableStateOf(initial?.grams?.takeIf { it > 0 }?.let { fmtNum(it) } ?: "") }
-    var isRice by remember { mutableStateOf(initial?.isRice ?: false) }
-    var extra by remember { mutableStateOf(fmtNum(initial?.extraGrams ?: 360.0)) }
     var measureType by remember { mutableStateOf(initial?.measureType ?: MeasureType.WEIGHT) }
+    val drafts = remember {
+        mutableStateListOf<VariantDraft>().apply {
+            initial?.variants?.forEach { add(VariantDraft(it.id, it.name, fmtNum(it.amount))) }
+        }
+    }
 
+    fun amountOf(v: VariantDraft): Double? = v.amount.replace(',', '.').toDoubleOrNull()
     val quantity = grams.replace(',', '.').toDoubleOrNull()
-    val e = extra.replace(',', '.').toDoubleOrNull()
-    val valid = name.isNotBlank() && quantity != null && quantity > 0 &&
-            (measureType == MeasureType.UNIT || !isRice || (e != null && e > 0))
+    // Una fila de variante vacía se ignora; si tiene algo, necesita nombre y cantidad mayor que 0.
+    val variantsValid = drafts.all { v ->
+        (v.name.isBlank() && v.amount.isBlank()) || (v.name.isNotBlank() && (amountOf(v) ?: 0.0) > 0.0)
+    }
+    val valid = name.isNotBlank() && quantity != null && quantity > 0 && variantsValid
+    val unit = if (measureType == MeasureType.WEIGHT) "g" else "ud."
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Registrar plato" else "Editar plato") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = name, onValueChange = { name = it },
                     label = { Text("Nombre del plato") }, singleLine = true)
                 Text("¿Cómo se controla este plato?", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { measureType = MeasureType.WEIGHT; isRice = isRice && true },
+                    OutlinedButton(onClick = { measureType = MeasureType.WEIGHT },
                         modifier = Modifier.weight(1f)) { Text(if (measureType == MeasureType.WEIGHT) "✓ Por peso" else "Por peso") }
-                    OutlinedButton(onClick = { measureType = MeasureType.UNIT; isRice = false },
+                    OutlinedButton(onClick = { measureType = MeasureType.UNIT },
                         modifier = Modifier.weight(1f)) { Text(if (measureType == MeasureType.UNIT) "✓ Por unidades" else "Por unidades") }
                 }
                 OutlinedTextField(value = grams, onValueChange = { grams = it },
                     label = { Text(if (measureType == MeasureType.WEIGHT) "Cantidad por comensal (gramos)" else "Unidades por comensal") },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                if (measureType == MeasureType.WEIGHT) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = isRice, onCheckedChange = { isRice = it })
-                        Text("Es arroz (permite norma extra)")
+
+                Text("Variantes (opcional)", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Otras cantidades de este plato, por ejemplo «Arroz blanco extra» 360 g. En cada comedor se elige una sola.",
+                    fontSize = 12.sp, color = Color.Gray
+                )
+                drafts.forEach { v ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(value = v.name, onValueChange = { v.name = it },
+                            label = { Text("Nombre") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = v.amount, onValueChange = { v.amount = it },
+                            label = { Text(unit) }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.width(84.dp))
+                        IconButton(onClick = { drafts.remove(v) }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Quitar variante")
+                        }
                     }
-                    if (isRice) OutlinedTextField(value = extra, onValueChange = { extra = it },
-                        label = { Text("Gramaje con norma extra (g)") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 }
+                OutlinedButton(
+                    onClick = { drafts.add(VariantDraft(UUID.randomUUID().toString(), "", "")) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("＋ Agregar variante") }
             }
         },
         confirmButton = {
             TextButton(enabled = valid, onClick = {
+                val variants = drafts.filter { it.name.isNotBlank() }
+                    .map { DishVariant(it.id, it.name.trim(), amountOf(it)!!) }
                 onSave(Dish(id = initial?.id ?: UUID.randomUUID().toString(), name = name.trim(),
-                    grams = quantity!!, isRice = measureType == MeasureType.WEIGHT && isRice,
-                    extraGrams = e ?: 360.0, measureType = measureType))
+                    grams = quantity!!, measureType = measureType, variants = variants))
             }) { Text("Guardar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
@@ -867,9 +914,9 @@ private fun ResultsScreen(results: List<ComedorResult>, onBack: () -> Unit) {
                                     Text(
                                         text = if (l.gramsPerPerson == 0.0) "⚠ sin cantidad"
                                         else "${fmtQuantity(l.gramsPerPerson, l.measureType)} × ${r.comensales}" +
-                                                if (l.extra) " · norma extra" else "",
+                                                (l.variant?.let { " · $it" } ?: ""),
                                         fontSize = 13.sp,
-                                        color = if (l.gramsPerPerson == 0.0 || l.extra) Accent else Color.Gray
+                                        color = if (l.gramsPerPerson == 0.0 || l.variant != null) Accent else Color.Gray
                                     )
                                 }
                                 Text(fmtQuantity(l.totalGrams, l.measureType), fontWeight = FontWeight.Bold)
