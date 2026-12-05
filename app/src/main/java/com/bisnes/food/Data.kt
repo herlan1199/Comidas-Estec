@@ -330,9 +330,12 @@ class AppStore(context: Context) {
 
     /* ---------- Comedores ---------- */
 
-    fun addComedor() {
-        comedores.add(Comedor(name = "Comedor ${comedores.size + 1}"))
+    /** Agrega un comedor vacío y devuelve su id para poder abrirlo en la pantalla. */
+    fun addComedor(): String {
+        val c = Comedor(name = "Comedor ${comedores.size + 1}")
+        comedores.add(c)
         save()
+        return c.id
     }
 
     fun updateComedor(c: Comedor) {

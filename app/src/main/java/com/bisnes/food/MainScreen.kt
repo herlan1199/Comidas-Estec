@@ -24,12 +24,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.AlertDialog
@@ -47,6 +49,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -117,17 +120,15 @@ private fun MainFlow(store: AppStore, onOpenBackup: () -> Unit) {
     var menuExpanded by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
     var editingMenu by remember { mutableStateOf(false) }
-    var showHistory by remember { mutableStateOf(false) }
     var resultsDate by remember { mutableStateOf<Long?>(null) }
     // Tras el splash: si no hay menú de hoy, se pide primero el menú del día.
     val needsMenu = store.needsMenu()
 
-    BackHandler(enabled = editingMenu || showAbout || results != null || showHistory || selectedSection != 0) {
+    BackHandler(enabled = editingMenu || showAbout || results != null || selectedSection != 0) {
         when {
             editingMenu -> editingMenu = false
             showAbout -> showAbout = false
             results != null -> { results = null; resultsDate = null }
-            showHistory -> showHistory = false
             else -> selectedSection = 0
         }
     }
@@ -136,16 +137,10 @@ private fun MainFlow(store: AppStore, onOpenBackup: () -> Unit) {
         needsMenu || editingMenu -> MenuSetupScreen(
             store = store,
             isFirst = needsMenu,
-            onDone = { editingMenu = false },
-            onBack = { editingMenu = false }
+            onDone = { editingMenu = false }
         )
-        showAbout -> AboutDeveloperScreen(onBack = { showAbout = false })
+        showAbout -> AboutDeveloperScreen()
         results != null -> ResultsScreen(results!!, date = resultsDate, onBack = { results = null; resultsDate = null })
-        showHistory -> HistoryScreen(
-            store = store,
-            onBack = { showHistory = false },
-            onOpen = { order -> resultsDate = order.timestamp; results = order.results }
-        )
         else -> Scaffold(
             containerColor = BgColor,
             topBar = {
@@ -155,7 +150,14 @@ private fun MainFlow(store: AppStore, onOpenBackup: () -> Unit) {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("COMIDAS ESTEC", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                        Text(if (selectedSection == 0) "Gestión de comedores" else "Catálogo de platos", color = Muted, fontSize = 12.sp)
+                        Text(
+                            when (selectedSection) {
+                                0 -> "Gestión de comedores"
+                                1 -> "Catálogo de platos"
+                                else -> "Historial de pedidos"
+                            },
+                            color = Muted, fontSize = 12.sp
+                        )
                     }
                     Box {
                         IconButton(onClick = { menuExpanded = true }) {
@@ -166,7 +168,7 @@ private fun MainFlow(store: AppStore, onOpenBackup: () -> Unit) {
                                 DropdownMenuItem(text = { Text("💾  Activar respaldo de platos", color = Color.White) }, onClick = { menuExpanded = false; onOpenBackup() })
                             }
                             DropdownMenuItem(text = { Text("📋  Menú del día", color = Color.White) }, onClick = { menuExpanded = false; editingMenu = true })
-                            DropdownMenuItem(text = { Text("🕘  Historial de pedidos", color = Color.White) }, onClick = { menuExpanded = false; showHistory = true })
+                            DropdownMenuItem(text = { Text("🕘  Historial de pedidos", color = Color.White) }, onClick = { menuExpanded = false; selectedSection = 2 })
                             DropdownMenuItem(text = { Text("🍲  Platos", color = Color.White) }, onClick = { selectedSection = 1; menuExpanded = false })
                             DropdownMenuItem(text = { Text("ⓘ  Sobre el desarrollador", color = Color.White) }, onClick = { menuExpanded = false; showAbout = true })
                         }
@@ -174,60 +176,63 @@ private fun MainFlow(store: AppStore, onOpenBackup: () -> Unit) {
                 }
             },
             bottomBar = {
+                val navColors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = Color(0xFF06251D),
+                    selectedTextColor = Accent,
+                    indicatorColor = Accent,
+                    unselectedIconColor = Muted,
+                    unselectedTextColor = Muted
+                )
                 NavigationBar(containerColor = SurfaceColor, contentColor = Accent) {
                     NavigationBarItem(
-                        selected = selectedSection == 0 && !showHistory,
-                        onClick = { selectedSection = 0; showHistory = false },
+                        selected = selectedSection == 0,
+                        onClick = { selectedSection = 0 },
                         icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                        label = { Text("Comedores") }
+                        label = { Text("Comedores") },
+                        colors = navColors
                     )
                     NavigationBarItem(
                         selected = selectedSection == 1,
-                        onClick = { selectedSection = 1; showHistory = false },
-                        icon = { Icon(Icons.Default.Edit, contentDescription = null) },
-                        label = { Text("Platos") }
+                        onClick = { selectedSection = 1 },
+                        icon = { Icon(Icons.Default.Restaurant, contentDescription = null) },
+                        label = { Text("Platos") },
+                        colors = navColors
                     )
                     NavigationBarItem(
-                        selected = showHistory,
-                        onClick = { showHistory = true },
-                        icon = { Icon(Icons.Default.MoreVert, contentDescription = null) },
-                        label = { Text("Historial") }
+                        selected = selectedSection == 2,
+                        onClick = { selectedSection = 2 },
+                        icon = { Icon(Icons.Default.History, contentDescription = null) },
+                        label = { Text("Historial") },
+                        colors = navColors
                     )
                 }
             }
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
-                if (selectedSection == 0) ComedoresTab(store, onEditMenu = { editingMenu = true }) {
-                    // Cada cálculo queda guardado en el historial
-                    val calculated = store.calculate()
-                    store.saveOrder(calculated)
-                    resultsDate = null
-                    results = calculated
+                when (selectedSection) {
+                    0 -> ComedoresTab(store, onEditMenu = { editingMenu = true }) {
+                        // Cada cálculo queda guardado en el historial
+                        val calculated = store.calculate()
+                        store.saveOrder(calculated)
+                        resultsDate = null
+                        results = calculated
+                    }
+                    1 -> PlatosTab(store)
+                    else -> HistoryScreen(
+                        store = store,
+                        onOpen = { order -> resultsDate = order.timestamp; results = order.results }
+                    )
                 }
-                else PlatosTab(store, onBack = { selectedSection = 0 })
             }
         }
     }
 }
 
 @Composable
-private fun BackIconButton(onClick: () -> Unit) {
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier
-            .size(44.dp)
-            .background(SurfaceAlt, RoundedCornerShape(14.dp))
-    ) {
-        Icon(Icons.Default.ArrowBack, contentDescription = "Atrás", tint = Accent)
-    }
-}
-
-@Composable
-private fun AboutDeveloperScreen(onBack: () -> Unit) {
+private fun AboutDeveloperScreen() {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().background(BgColor)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BackIconButton(onClick = onBack)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Sobre el desarrollador", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
         LazyColumn(contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -294,6 +299,14 @@ private fun AboutDeveloperScreen(onBack: () -> Unit) {
 private fun ComedoresTab(store: AppStore, onEditMenu: () -> Unit, onCalculate: () -> Unit) {
     var warnings by remember { mutableStateOf<List<String>?>(null) }
     var blockers by remember { mutableStateOf<List<String>?>(null) }
+    // Solo un comedor se muestra completo a la vez; los demás quedan minimizados.
+    var expandedId by remember { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
+    // Al agregar o abrir un comedor, se desplaza la lista para verlo completo (2 items fijos antes de los comedores).
+    LaunchedEffect(expandedId) {
+        val idx = store.comedores.indexOfFirst { it.id == expandedId }
+        if (idx >= 0) listState.animateScrollToItem(2 + idx)
+    }
     Column(Modifier.fillMaxSize()) {
         Text(
             "Tus comedores",
@@ -303,6 +316,7 @@ private fun ComedoresTab(store: AppStore, onEditMenu: () -> Unit, onCalculate: (
             modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp)
         )
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -324,12 +338,20 @@ private fun ComedoresTab(store: AppStore, onEditMenu: () -> Unit, onCalculate: (
                 }
             }
             item { MenuSummaryCard(store, onEditMenu) }
-            items(store.comedores, key = { it.id }) { c -> ComedorCard(c, store) }
+            items(store.comedores, key = { it.id }) { c ->
+                ComedorCard(
+                    c = c,
+                    store = store,
+                    expanded = c.id == expandedId,
+                    onExpand = { expandedId = c.id },
+                    onCollapse = { expandedId = null }
+                )
+            }
             if (store.comedores.isEmpty()) {
                 item { Text("Aún no hay comedores. Agrega el primero y marca qué lleva del menú.", color = Muted, fontSize = 14.sp) }
             }
             item {
-                OutlinedButton(onClick = { store.addComedor() }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                OutlinedButton(onClick = { expandedId = store.addComedor() }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
                     colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Accent)) {
                     Text("＋ Agregar comedor", fontWeight = FontWeight.Bold)
                 }
@@ -439,8 +461,48 @@ private fun VariantOption(label: String, qty: String, selected: Boolean, onClick
     }
 }
 
+/** Un comedor está listo cuando tiene nombre, comensales y al menos un plato del menú marcado. */
+private fun comedorReady(c: Comedor, store: AppStore): Boolean =
+    c.name.isNotBlank() && c.comensales > 0 && c.dishIds.any { store.dish(it) != null }
+
 @Composable
-private fun ComedorCard(c: Comedor, store: AppStore) {
+private fun ComedorCard(c: Comedor, store: AppStore, expanded: Boolean, onExpand: () -> Unit, onCollapse: () -> Unit) {
+    val ready = comedorReady(c, store)
+    if (expanded) {
+        ComedorCardExpanded(c, store, ready, onDone = onCollapse)
+    } else {
+        // Minimizado: verde si está listo, naranja si todavía le falta algo. Se toca para volver a editarlo.
+        val tone = if (ready) Accent else Color(0xFFFFB74D)
+        Card(
+            colors = CardDefaults.cardColors(containerColor = if (ready) Accent.copy(alpha = .14f) else SurfaceColor),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onExpand)
+        ) {
+            Row(
+                Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(if (ready) "✓" else "⚠", color = tone, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    c.name.ifBlank { "Comedor sin nombre" },
+                    color = tone, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                    maxLines = 1, modifier = Modifier.weight(1f)
+                )
+                Text(
+                    if (ready) "${c.comensales} comensales" else "Incompleto",
+                    color = tone, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+                )
+                IconButton(onClick = onExpand) {
+                    Icon(Icons.Default.Edit, contentDescription = "Editar comedor", tint = tone)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComedorCardExpanded(c: Comedor, store: AppStore, ready: Boolean, onDone: () -> Unit) {
     val menu = store.menuIds.mapNotNull { store.dish(it) }
     val selected = menu.filter { it.id in c.dishIds }
 
@@ -449,6 +511,9 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
         val order = menu.filter { it.id in ids }.map { it.id }
         store.updateComedor(c.copy(dishIds = order, variantByDish = c.variantByDish.filterKeys { it in order }, peopleByDish = c.peopleByDish.filterKeys { it in order }))
     }
+
+    var editingPeopleDish by remember { mutableStateOf<Dish?>(null) }
+    var peopleDraft by remember { mutableStateOf("") }
 
     // Solo una opción por plato: la cantidad normal (null) o una de sus variantes.
     fun setVariant(dishId: String, variantId: String?) {
@@ -518,6 +583,10 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
                                     .background(Accent.copy(alpha = .10f), RoundedCornerShape(20.dp))
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             )
+                            val assignedPeople = (c.peopleByDish[d.id] ?: c.comensales)
+                                .coerceIn(0, c.comensales.coerceAtLeast(0))
+                            Text("$assignedPeople comensales", fontSize = 11.sp, color = Muted,
+                                modifier = Modifier.padding(top = 4.dp))
                         }
                     }
                     Text(
@@ -528,13 +597,13 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
                     Box {
                         IconButton(
                             onClick = { variantMenuExpanded = true },
-                            enabled = checked && d.variants.isNotEmpty(),
+                            enabled = checked,
                             modifier = Modifier.size(40.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
-                                contentDescription = if (d.variants.isEmpty()) "Este plato no tiene variantes" else "Seleccionar variante de ${d.name}",
-                                tint = if (checked && d.variants.isNotEmpty()) Accent else Muted
+                                contentDescription = "Opciones de ${d.name}",
+                                tint = if (checked) Accent else Muted
                             )
                         }
                         DropdownMenu(
@@ -574,43 +643,65 @@ private fun ComedorCard(c: Comedor, store: AppStore) {
                                     }
                                 )
                             }
+                            DropdownMenuItem(
+                                text = { Text("Cambiar comensales", color = Color.White) },
+                                onClick = {
+                                    peopleDraft = (c.peopleByDish[d.id] ?: c.comensales).toString()
+                                    editingPeopleDish = d
+                                    variantMenuExpanded = false
+                                }
+                            )
                         }
-                    }
-                }
-                // Cada plato puede alimentar a un subconjunto del comedor.
-                if (checked) {
-                    val assignedPeople = (c.peopleByDish[d.id] ?: c.comensales).coerceIn(0, c.comensales.coerceAtLeast(0))
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 42.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text("Comensales para ${d.name}", modifier = Modifier.weight(1f), fontSize = 12.sp, color = Muted)
-                        OutlinedTextField(
-                            value = assignedPeople.toString(),
-                            onValueChange = { raw ->
-                                val count = raw.filter(Char::isDigit).take(6).toIntOrNull() ?: 0
-                                val overrides = if (count == c.comensales) c.peopleByDish - d.id
-                                    else c.peopleByDish + (d.id to count)
-                                store.updateComedor(c.copy(peopleByDish = overrides))
-                            },
-                            modifier = Modifier.width(88.dp),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            label = { Text("Personas", fontSize = 10.sp) 
-                            }
-                        )
                     }
                 }
             }
 
+            if (!ready) {
+                Text("Para terminar: pon un nombre, los comensales y marca al menos un plato.", color = Muted, fontSize = 12.sp)
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.weight(1f))
                 TextButton(onClick = { store.deleteComedor(c.id) }) {
                     Text("Eliminar", color = Color(0xFFC62828))
                 }
+                Spacer(Modifier.weight(1f))
+                Button(
+                    onClick = onDone,
+                    enabled = ready,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF06251D))
+                ) { Text("✓ Listo", fontWeight = FontWeight.Bold) }
             }
         }
+    }
+    editingPeopleDish?.let { dish ->
+        AlertDialog(
+            onDismissRequest = { editingPeopleDish = null },
+            title = { Text("Comensales de ${dish.name}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Indica cuántos comensales consumirán este plato. Máximo: ${c.comensales}.", color = Muted)
+                    OutlinedTextField(
+                        value = peopleDraft,
+                        onValueChange = { raw -> peopleDraft = raw.filter(Char::isDigit).take(6) },
+                        label = { Text("Comensales") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val count = (peopleDraft.toIntOrNull() ?: 0).coerceIn(0, c.comensales.coerceAtLeast(0))
+                    val overrides = if (count == c.comensales) c.peopleByDish - dish.id
+                        else c.peopleByDish + (dish.id to count)
+                    store.updateComedor(c.copy(peopleByDish = overrides))
+                    editingPeopleDish = null
+                }) { Text("Guardar", color = Accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingPeopleDish = null }) { Text("Cancelar") }
+            }
+        )
     }
 }
 
@@ -772,7 +863,7 @@ private fun DishesSetupScreen(store: AppStore, onContinue: () -> Unit) {
 /* ------------------------------------------------------------------ */
 
 @Composable
-private fun MenuSetupScreen(store: AppStore, isFirst: Boolean, onDone: () -> Unit, onBack: () -> Unit) {
+private fun MenuSetupScreen(store: AppStore, isFirst: Boolean, onDone: () -> Unit) {
     val selected = remember { mutableStateListOf<String>().apply { addAll(store.menuIds) } }
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Dish?>(null) }
@@ -782,12 +873,7 @@ private fun MenuSetupScreen(store: AppStore, isFirst: Boolean, onDone: () -> Uni
             Modifier.fillMaxWidth().padding(start = 10.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (!isFirst) {
-                BackIconButton(onClick = onBack)
-                Spacer(Modifier.width(8.dp))
-            } else {
-                Spacer(Modifier.width(10.dp))
-            }
+            Spacer(Modifier.width(10.dp))
             Column {
                 Text("Menú del día", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
                 Text(todayLabel(), color = Muted, fontSize = 12.sp)
@@ -869,22 +955,17 @@ private fun MenuSetupScreen(store: AppStore, isFirst: Boolean, onDone: () -> Uni
 /* ------------------------------------------------------------------ */
 
 @Composable
-private fun PlatosTab(store: AppStore, onBack: () -> Unit) {
+private fun PlatosTab(store: AppStore) {
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Dish?>(null) }
     var toDelete by remember { mutableStateOf<Dish?>(null) }
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            BackIconButton(onClick = onBack)
-            Column {
-                Text("Platos y productos", fontSize = 22.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                Text("Administra productos por peso o unidades", fontSize = 12.sp, color = Muted)
-            }
-        }
+        Text(
+            "Administra productos por peso o unidades",
+            fontSize = 13.sp, color = Muted,
+            modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
+        )
         LazyColumn(
             Modifier.weight(1f),
             contentPadding = PaddingValues(16.dp),
@@ -1042,22 +1123,15 @@ private fun DishDialog(initial: Dish?, onDismiss: () -> Unit, onSave: (Dish) -> 
 /* ------------------------------------------------------------------ */
 
 @Composable
-private fun HistoryScreen(store: AppStore, onBack: () -> Unit, onOpen: (SavedOrder) -> Unit) {
+private fun HistoryScreen(store: AppStore, onOpen: (SavedOrder) -> Unit) {
     var toDelete by remember { mutableStateOf<SavedOrder?>(null) }
-    BackHandler(onBack = onBack)
 
-    Column(Modifier.fillMaxSize().background(BgColor)) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 10.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            BackIconButton(onClick = onBack)
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text("Historial de pedidos", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
-                Text("Se guarda cada vez que pulsas Calcular", color = Muted, fontSize = 12.sp)
-            }
-        }
+    Column(Modifier.fillMaxSize()) {
+        Text(
+            "Se guarda cada vez que pulsas Calcular",
+            fontSize = 13.sp, color = Muted,
+            modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
+        )
         if (store.history.isEmpty()) {
             Text(
                 "Aún no hay pedidos. Cuando calcules uno aparecerá aquí.",
@@ -1128,7 +1202,6 @@ private fun ResultsScreen(results: List<ComedorResult>, date: Long? = null, onBa
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            BackIconButton(onClick = onBack)
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = {
                 val intent = Intent(Intent.ACTION_SEND).apply {
